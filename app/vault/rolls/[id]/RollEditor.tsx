@@ -1,0 +1,188 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { ArrowLeft, Loader2, Pin, Settings2 } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Tooltip } from "@/components/ui/Tooltip";
+import { toast } from "@/components/ui/Toast";
+import { Badge } from "@/components/ui/primitives";
+import { ShareButton } from "@/components/ShareButton";
+import { FilmMeta } from "@/components/gallery/FilmMeta";
+import { FrameUploader } from "@/components/vault/FrameUploader";
+import { FrameList, type EditorPhoto } from "@/components/vault/FrameList";
+import {
+  RollSettingsDialog,
+  type ArchiveOption,
+  type RollSettings,
+} from "./RollSettingsDialog";
+import { cn } from "@/lib/cn";
+
+/**
+ * Roll editor shell.
+ *
+ * Replaces a single 441-line component that handled metadata editing, cover
+ * upload, pinning, archive assignment, photo CRUD and reordering inline. Those
+ * concerns now live in RollSettingsDialog, FrameUploader and FrameList; this
+ * owns only the state they genuinely share.
+ */
+export function RollEditor({
+  initialRoll,
+  initialPhotos,
+  archives,
+  username,
+  publicPath,
+  uploadLockMessage,
+  isPinned: initialPinned,
+}: {
+  initialRoll: RollSettings;
+  initialPhotos: EditorPhoto[];
+  archives: ArchiveOption[];
+  username: string;
+  publicPath: string;
+  uploadLockMessage: string | null;
+  isPinned: boolean;
+}) {
+  const [roll, setRoll] = React.useState(initialRoll);
+  const [photos, setPhotos] = React.useState(initialPhotos);
+  const [settingsOpen, setSettingsOpen] = React.useState(false);
+  const [pinned, setPinned] = React.useState(initialPinned);
+  const [pinning, setPinning] = React.useState(false);
+
+  const togglePin = async () => {
+    if (!roll.showOnProfile && !pinned) {
+      toast.error("This roll is unlisted", {
+        description: "Make it visible on your profile before pinning it.",
+      });
+      return;
+    }
+
+    const next = !pinned;
+    setPinning(true);
+    try {
+      const res = await fetch(`/api/rolls/${roll.id}/pin`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isPinned: next }),
+      });
+
+      if (!res.ok) {
+        // The pin endpoint answers with a plain-text reason (e.g. the
+        // three-pin limit), which is worth showing verbatim.
+        throw new Error((await res.text()) || "Couldn't update the pin.");
+      }
+
+      setPinned(next);
+      toast.success(next ? "Pinned to your profile" : "Unpinned");
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Couldn't update the pin."
+      );
+    } finally {
+      setPinning(false);
+    }
+  };
+
+  const frameCount = photos.length;
+
+  return (
+    <div className="space-y-8">
+      <div className="space-y-5 border-b border-line pb-6">
+        <Link
+          href="/vault/rolls"
+          className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-text-faint transition-colors hover:text-text"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          All rolls
+        </Link>
+
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+                {roll.title}
+              </h1>
+              {!roll.showOnProfile && <Badge>Unlisted</Badge>}
+            </div>
+
+            {roll.description && (
+              <p className="mt-2 max-w-2xl text-pretty text-sm text-text-muted">
+                {roll.description}
+              </p>
+            )}
+
+            <FilmMeta roll={roll} className="mt-3" />
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1">
+            <Tooltip content={pinned ? "Unpin from profile" : "Pin to profile"}>
+              <button
+                type="button"
+                onClick={togglePin}
+                disabled={pinning}
+                aria-pressed={pinned}
+                aria-label={pinned ? "Unpin from profile" : "Pin to profile"}
+                className={cn(
+                  "rounded-md p-2 transition-colors disabled:opacity-50",
+                  pinned
+                    ? "bg-pin-soft text-pin hover:bg-pin/20"
+                    : "text-text-faint hover:bg-surface-hover hover:text-text"
+                )}
+              >
+                {pinning ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Pin className={cn("h-4 w-4", pinned && "fill-pin/25")} />
+                )}
+              </button>
+            </Tooltip>
+
+            <ShareButton url={publicPath} iconOnly label="Share roll" />
+
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setSettingsOpen(true)}
+            >
+              <Settings2 className="h-3.5 w-3.5" />
+              Details
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
+        <div className="lg:sticky lg:top-24 lg:self-start">
+          <FrameUploader
+            rollId={roll.id}
+            disabled={Boolean(uploadLockMessage)}
+            disabledMessage={uploadLockMessage ?? undefined}
+            onUploaded={(photo) =>
+              setPhotos((current) => [...current, photo as EditorPhoto])
+            }
+          />
+        </div>
+
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold tracking-tight">Frames</h2>
+            <span className="label-mono">
+              {frameCount} {frameCount === 1 ? "frame" : "frames"}
+            </span>
+          </div>
+
+          <FrameList photos={photos} onChange={setPhotos} />
+        </div>
+      </div>
+
+      <RollSettingsDialog
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        roll={roll}
+        archives={archives}
+        fallbackCover={photos[0]?.thumbUrl ?? photos[0]?.url ?? null}
+        onSaved={setRoll}
+      />
+    </div>
+  );
+}

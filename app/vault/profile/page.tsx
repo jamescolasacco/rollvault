@@ -1,49 +1,48 @@
 import { getServerSession } from "next-auth";
+import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { redirect } from "next/navigation";
 import ProfileEditor from "./ProfileEditor";
 
+export const metadata = { title: "Profile" };
+
 export default async function ProfilePage() {
-    const session = await getServerSession(authOptions);
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) redirect("/login");
 
-    // @ts-ignore
-    if (!session?.user?.id) redirect("/login");
+  const [user, photoCount, rolls] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: {
+        username: true,
+        bio: true,
+        avatar: true,
+        tier: true,
+        email: true,
+        emailVerified: true,
+        totpEnabled: true,
+      },
+    }),
+    prisma.photo.count({ where: { roll: { userId: session.user.id } } }),
+    prisma.roll.findMany({
+      where: { userId: session.user.id },
+      orderBy: [{ pinOrder: "asc" }, { createdAt: "desc" }],
+      select: {
+        id: true,
+        title: true,
+        pinOrder: true,
+        coverImage: true,
+        showOnProfile: true,
+        photos: {
+          take: 1,
+          orderBy: { orderIndex: "asc" },
+          select: { url: true, thumbUrl: true, blurDataUrl: true },
+        },
+      },
+    }),
+  ]);
 
-    const user = await prisma.user.findUnique({
-        // @ts-ignore
-        where: { id: session.user.id },
-        select: {
-            username: true,
-            bio: true,
-            avatar: true,
-            tier: true,
-            email: true,
-            emailVerified: true,
-            totpEnabled: true,
-        }
-    });
+  if (!user) redirect("/login");
 
-    if (!user) redirect("/login");
-
-    const photoCount = await prisma.photo.count({
-        // @ts-ignore
-        where: { roll: { userId: session.user.id } }
-    });
-
-    // Fetch all user rolls to pass to the pinning manager
-    const rolls = await prisma.roll.findMany({
-        // @ts-ignore
-        where: { userId: session.user.id },
-        orderBy: { createdAt: "desc" },
-        include: {
-            photos: { take: 1, orderBy: { orderIndex: "asc" } }
-        }
-    });
-
-    return (
-        <div className="py-8">
-            <ProfileEditor user={{ ...user, photoCount }} rolls={rolls} />
-        </div>
-    );
+  return <ProfileEditor user={{ ...user, photoCount }} rolls={rolls} />;
 }

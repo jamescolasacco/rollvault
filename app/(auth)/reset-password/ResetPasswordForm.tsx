@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Film } from "lucide-react";
-import { Button } from "@/components/Button";
-import { PasswordInput } from "@/components/PasswordInput";
+import { Button } from "@/components/ui/Button";
+import { Field } from "@/components/ui/Field";
+import { PasswordInput } from "@/components/ui/PasswordInput";
+import { AuthShell, AuthNotice } from "../AuthShell";
 
 export default function ResetPasswordForm({ token }: { token: string }) {
   const [password, setPassword] = useState("");
@@ -13,20 +14,21 @@ export default function ResetPasswordForm({ token }: { token: string }) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const mismatch =
+    confirmPassword && password !== confirmPassword
+      ? "Passwords don't match."
+      : undefined;
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
     setError("");
     setMessage("");
 
     if (!token) {
-      setError("Invalid reset link.");
+      setError("This reset link is invalid.");
       return;
     }
-
-    if (password !== confirmPassword) {
-      setError("Passwords do not match.");
-      return;
-    }
+    if (mismatch) return;
 
     setLoading(true);
     try {
@@ -37,90 +39,74 @@ export default function ResetPasswordForm({ token }: { token: string }) {
       });
       const data = await res.json();
 
-      if (!res.ok) {
-        throw new Error(data.message || "Could not reset password.");
-      }
+      if (!res.ok) throw new Error(data.message || "Couldn't reset password.");
 
-      setMessage(data.message || "Password reset successful.");
+      setMessage(data.message || "Password reset. You can log in now.");
       setPassword("");
       setConfirmPassword("");
-    } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : "Could not reset password.";
-      setError(errorMessage);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Couldn't reset password."
+      );
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-6 relative">
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[400px] h-[400px] bg-accent/5 rounded-full blur-[100px] pointer-events-none" />
-
-      <div className="absolute top-8 left-6 sm:left-8 z-50">
+    <AuthShell
+      title="Choose a new password"
+      footer={
         <Link
-          href="/"
-          className="inline-flex items-center gap-2 font-serif italic text-xl tracking-wide text-foreground/80 hover:text-foreground transition-colors"
+          href="/login"
+          className="text-text underline underline-offset-4 transition-colors hover:text-accent"
         >
-          <img src="/logo.png" alt="RollVault" className="h-6 sm:h-7 w-auto" />
+          Back to log in
         </Link>
-      </div>
+      }
+    >
+      {error && <AuthNotice tone="error">{error}</AuthNotice>}
+      {message && <AuthNotice tone="success">{message}</AuthNotice>}
 
-      <div className="w-full max-w-sm border border-border bg-card/50 backdrop-blur-sm p-8 rounded-xl z-10 shadow-2xl">
-        <div className="flex flex-col items-center mb-8">
-          <div className="flex items-center gap-2 font-serif italic text-2xl tracking-wide mb-2 text-foreground/90">
-            <Film className="w-6 h-6 text-accent" />
-            <span>Set New Password</span>
-          </div>
-          <p className="text-sm text-foreground/60 text-center">
-            Choose a new password for your account.
-          </p>
-        </div>
-
-        {error && (
-          <div className="mb-4 p-3 rounded bg-accent/10 border border-accent/20 text-accent text-sm text-center">
-            {error}
-          </div>
-        )}
-        {message && (
-          <div className="mb-4 p-3 rounded bg-green-500/10 border border-green-500/20 text-green-400 text-sm text-center">
-            {message}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-foreground/80">New Password</label>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <Field label="New password">
+          {(props) => (
             <PasswordInput
+              {...props}
               required
+              minLength={8}
+              autoFocus
+              autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
             />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-foreground/80">Confirm Password</label>
+          )}
+        </Field>
+
+        <Field label="Confirm new password" error={mismatch}>
+          {(props) => (
             <PasswordInput
+              {...props}
               required
+              autoComplete="new-password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="••••••••"
             />
-          </div>
-          <Button type="submit" variant="safelight" className="w-full" disabled={loading}>
-            {loading ? "Resetting..." : "Reset password"}
-          </Button>
-        </form>
+          )}
+        </Field>
 
-        <div className="mt-6 text-center text-sm text-foreground/60">
-          Back to{" "}
-          <Link
-            href="/login"
-            className="text-foreground hover:text-accent transition-colors underline underline-offset-4"
-          >
-            Login
-          </Link>
-        </div>
-      </div>
-    </div>
+        <Button
+          type="submit"
+          variant="primary"
+          block
+          loading={loading}
+          disabled={Boolean(mismatch)}
+        >
+          Reset password
+        </Button>
+      </form>
+    </AuthShell>
   );
 }

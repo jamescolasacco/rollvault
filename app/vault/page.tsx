@@ -1,188 +1,203 @@
+import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import Link from "next/link";
-import { Button } from "@/components/Button";
-import { FolderHeart, Plus, Pin } from "lucide-react";
-import { CreateArchiveForm } from "./CreateArchiveForm";
+import { Film, FolderHeart, Plus, ExternalLink } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Reveal } from "@/components/ui/Reveal";
+import { EmptyState, SectionHeader } from "@/components/ui/primitives";
+import { VaultRollCard, VaultArchiveCard } from "@/components/vault/VaultCards";
+import { CreateArchiveButton } from "./CreateArchiveButton";
+
+const RECENT_LIMIT = 4;
 
 export default async function VaultPage() {
-    const session = await getServerSession(authOptions);
+  const session = await getServerSession(authOptions);
+  const userId = session!.user.id;
+  const username = session!.user.name!;
 
-    // @ts-ignore
-    const userId = session?.user?.id;
-
-    // Fetch User Rolls & associated stats
-    const rolls: any = await prisma.roll.findMany({
+  // Counts come from the database rather than from reducing a fully-hydrated
+  // list in JS, so the dashboard doesn't load every roll to render three
+  // numbers and four cards.
+  const [recentRolls, recentArchives, rollCount, archiveCount, frameCount] =
+    await Promise.all([
+      prisma.roll.findMany({
+        where: { userId },
+        orderBy: [{ pinOrder: "asc" }, { updatedAt: "desc" }],
+        take: RECENT_LIMIT,
+        select: {
+          id: true,
+          title: true,
+          description: true,
+          coverImage: true,
+          pinOrder: true,
+          showOnProfile: true,
+          filmStock: true,
+          camera: true,
+          lens: true,
+          iso: true,
+          lab: true,
+          _count: { select: { photos: true } },
+          photos: {
+            take: 1,
+            orderBy: { orderIndex: "asc" },
+            select: { url: true, thumbUrl: true, blurDataUrl: true },
+          },
+        },
+      }),
+      prisma.archive.findMany({
         where: { userId },
         orderBy: { updatedAt: "desc" },
-        include: {
-            _count: { select: { photos: true } },
-            photos: { take: 1, orderBy: { orderIndex: "asc" } }
-        }
-    });
-
-    // Fetch Archives
-    const archives = await prisma.archive.findMany({
-        where: { userId },
-        include: {
-            rolls: {
-                include: { _count: { select: { photos: true } } }
-            }
+        take: RECENT_LIMIT - 1,
+        select: {
+          id: true,
+          title: true,
+          description: true,
+          showOnProfile: true,
+          rolls: { select: { id: true } },
         },
-        orderBy: { updatedAt: "desc" }
-    });
+      }),
+      prisma.roll.count({ where: { userId } }),
+      prisma.archive.count({ where: { userId } }),
+      prisma.photo.count({ where: { roll: { userId } } }),
+    ]);
 
-    // Calculate Live Stats
-    const totalRolls = rolls.length;
-    const totalFrames = rolls.reduce((acc: number, roll: any) => acc + roll._count.photos, 0);
-    const totalArchives = archives.length;
+  const stats = [
+    { label: "Rolls", value: rollCount, accent: true },
+    { label: "Frames", value: frameCount, accent: false },
+    { label: "Archives", value: archiveCount, accent: false },
+  ];
 
-    const displayRolls = rolls.slice(0, 3);
-    const displayArchives = archives.slice(0, 3);
-
-    return (
-        <div className="space-y-12 mt-8 animate-in fade-in duration-700">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 border-b border-border/50 pb-6">
-                <div>
-                    <h1 className="text-3xl font-bold tracking-tight">Your Vault</h1>
-                    <p className="text-foreground/60 mt-1">Manage your film rolls and public profile.</p>
-                </div>
-                <div className="flex flex-wrap items-center gap-3">
-                    <Link href={`/u/${session?.user?.name}`} target="_blank">
-                        <Button variant="outline">View Public Profile</Button>
-                    </Link>
-                    <Link href="/vault/profile">
-                        <Button variant="outline" className="gap-2">
-                            Edit Profile
-                        </Button>
-                    </Link>
-                </div>
-            </div>
-
-            {/* Vault Stats Panel */}
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                <div className="bg-card border border-border/50 rounded-xl p-6 shadow-sm group hover:border-accent/30 transition-colors">
-                    <div className="text-3xl font-bold text-accent mb-1 group-hover:scale-110 transition-transform origin-left w-max">{totalRolls}</div>
-                    <div className="text-xs font-mono uppercase tracking-widest text-foreground/50">Total Rolls</div>
-                </div>
-                <div className="bg-card border border-border/50 rounded-xl p-6 shadow-sm group hover:border-white/30 transition-colors">
-                    <div className="text-3xl font-bold mb-1 group-hover:scale-110 transition-transform origin-left w-max">{totalFrames}</div>
-                    <div className="text-xs font-mono uppercase tracking-widest text-foreground/50">Total Frames</div>
-                </div>
-                <div className="bg-card border border-border/50 rounded-xl p-6 shadow-sm group hover:border-white/30 transition-colors">
-                    <div className="text-3xl font-bold mb-1 group-hover:scale-110 transition-transform origin-left w-max">{totalArchives}</div>
-                    <div className="text-xs font-mono uppercase tracking-widest text-foreground/50">Archives</div>
-                </div>
-            </div>
-
-            {/* Your Rolls */}
-            <div className="space-y-6">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-l-4 border-accent pl-4">
-                    <div>
-                        <h2 className="text-2xl font-bold tracking-tight mb-1">Your Rolls</h2>
-                        <p className="text-sm text-foreground opacity-60">Manage your developed rolls.</p>
-                    </div>
-                    <Link href="/vault/rolls/new">
-                        <Button variant="safelight" className="gap-2">
-                            <Plus className="w-4 h-4" /> New Roll
-                        </Button>
-                    </Link>
-                </div>
-
-                {rolls.length === 0 ? (
-                    <div className="border border-dashed border-border/50 rounded-xl p-16 text-center bg-card/10">
-                        <p className="text-foreground/50 mb-4 font-mono text-sm uppercase tracking-widest">No rolls developed yet</p>
-                        <Link href="/vault/rolls/new">
-                            <Button variant="outline">Create your first roll</Button>
-                        </Link>
-                    </div>
-                ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                        {displayRolls.map((roll: any, i: number) => (
-                            <Link key={roll.id} href={`/vault/rolls/${roll.id}`} className="block group animate-in fade-in slide-in-from-bottom-4 duration-700 fill-mode-both" style={{ animationDelay: `${i * 50}ms` }}>
-                                <div className={`relative rounded-xl border p-4 shadow-sm hover:shadow-xl transition-all flex items-center gap-5 overflow-hidden ${roll.pinOrder !== null ? 'bg-yellow-500/5 border-yellow-500/30 hover:border-yellow-400/50' : 'bg-card border-border/50 hover:border-white/20'}`}>
-                                    {roll.pinOrder !== null && (
-                                        <div className="absolute top-3 right-3 text-yellow-500 opacity-80 z-20">
-                                            <Pin className="w-4 h-4 fill-yellow-500/20" />
-                                        </div>
-                                    )}
-                                    <div className="absolute top-0 right-0 w-32 h-32 bg-accent/5 rounded-full blur-[40px] pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity" />
-
-                                    <div className="w-20 h-20 shrink-0 bg-black rounded-lg overflow-hidden relative border border-white/5 z-10">
-                                        {roll.coverImage || roll.photos?.[0]?.url ? (
-                                            <img src={roll.coverImage || roll.photos[0].url} className="w-full h-full object-cover opacity-70 group-hover:opacity-100 transition duration-500 mix-blend-screen scale-105" alt="cover" />
-                                        ) : (
-                                            <div className="w-full h-full flex items-center justify-center font-mono text-[8px] text-foreground opacity-20 uppercase tracking-widest text-center">Empty</div>
-                                        )}
-                                    </div>
-                                    <div className="flex-1 min-w-0 z-10 leading-tight">
-                                        <h3 className="font-bold text-lg text-foreground group-hover:text-white transition-colors truncate">{roll.title}</h3>
-                                        <p className="text-xs font-mono text-foreground opacity-40 mt-1 uppercase tracking-widest">{roll._count.photos} frames</p>
-                                        <p className="text-sm mt-1.5 text-foreground opacity-50 italic line-clamp-1">{roll.description || "No description."}</p>
-                                    </div>
-                                </div>
-                            </Link>
-                        ))}
-                    </div>
-                )}
-
-                {rolls.length > 3 && (
-                    <div className="mt-8 flex justify-center animate-in fade-in duration-700">
-                        <Link href="/vault/rolls">
-                            <Button variant="outline">View all rolls ({rolls.length})</Button>
-                        </Link>
-                    </div>
-                )}
-            </div>
-
-            {/* Archives */}
-            <div className="space-y-6 pt-8">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-l-4 border-accent pl-4">
-                    <div>
-                        <h2 className="text-2xl font-bold tracking-tight mb-1">Your Archives</h2>
-                        <p className="text-sm text-foreground opacity-60">Organize your rolls.</p>
-                    </div>
-                    <CreateArchiveForm />
-                </div>
-
-                {archives.length === 0 ? (
-                    <div className="border border-dashed border-border/50 rounded-xl p-16 text-center bg-card/10">
-                        <FolderHeart className="w-12 h-12 text-foreground opacity-20 mx-auto mb-4" />
-                        <p className="text-foreground opacity-40 font-mono text-sm uppercase tracking-widest">No archives created yet</p>
-                    </div>
-                ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                        {displayArchives.map((archive: any, i: number) => (
-                            <Link key={archive.id} href={`/vault/archives/${archive.id}`} className="block group animate-in fade-in duration-700" style={{ animationDelay: `${i * 100}ms` }}>
-                                <div className="relative bg-card border border-border/50 p-6 shadow-md hover:border-accent/40 transition-colors flex flex-col justify-between rounded-xl overflow-hidden" style={{ minHeight: '160px' }}>
-                                    <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-accent/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-                                    <div className="z-10">
-                                        <div className="flex items-center gap-3 mb-2">
-                                            <FolderHeart className="w-5 h-5 text-accent opacity-50 group-hover:scale-110 transition-transform" />
-                                            <h3 className="font-bold text-xl tracking-tight text-foreground truncate group-hover:text-white transition-colors">{archive.title}</h3>
-                                        </div>
-                                        <p className="text-foreground opacity-60 text-sm line-clamp-2">{archive.description || "No description."}</p>
-                                    </div>
-                                    <div className="mt-4 pt-4 border-t border-border/50 flex items-center justify-between text-xs font-mono text-foreground opacity-50 uppercase tracking-widest z-10">
-                                        <span>{archive.rolls.length} Rolls</span>
-                                    </div>
-                                </div>
-                            </Link>
-                        ))}
-                    </div>
-                )}
-
-                {archives.length > 3 && (
-                    <div className="mt-8 flex justify-center animate-in fade-in duration-700">
-                        <Link href="/vault/archives">
-                            <Button variant="outline">View all archives ({archives.length})</Button>
-                        </Link>
-                    </div>
-                )}
-            </div>
-
+  return (
+    <div className="space-y-12">
+      <Reveal className="flex flex-col gap-5 border-b border-line pb-6 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+            Your vault
+          </h1>
+          <p className="mt-1 text-sm text-text-muted">
+            Everything you&apos;ve developed, in one place.
+          </p>
         </div>
-    );
+        <Link href={`/u/${username}`} target="_blank" className="shrink-0">
+          <Button variant="secondary" size="sm">
+            View public profile
+            <ExternalLink className="h-3.5 w-3.5" />
+          </Button>
+        </Link>
+      </Reveal>
+
+      <Reveal delay={0.05} className="grid grid-cols-3 gap-3 sm:gap-4">
+        {stats.map((stat, i) => (
+          <div
+            key={stat.label}
+            className="rounded-xl border border-line bg-surface-raised p-4 sm:p-6"
+            style={{ transitionDelay: `${i * 40}ms` }}
+          >
+            <div
+              className={`text-2xl font-semibold tabular-nums sm:text-3xl ${
+                stat.accent ? "text-accent" : "text-text"
+              }`}
+            >
+              {stat.value.toLocaleString()}
+            </div>
+            <div className="label-mono mt-1">{stat.label}</div>
+          </div>
+        ))}
+      </Reveal>
+
+      <section className="space-y-5">
+        <Reveal delay={0.08}>
+          <SectionHeader
+            title="Recent rolls"
+            description="Your most recently updated work."
+            action={
+              <Link href="/vault/rolls/new">
+                <Button variant="primary" size="sm">
+                  <Plus className="h-4 w-4" />
+                  New roll
+                </Button>
+              </Link>
+            }
+          />
+        </Reveal>
+
+        {recentRolls.length === 0 ? (
+          <Reveal delay={0.1}>
+            <EmptyState
+              icon={Film}
+              title="No rolls developed yet"
+              description="Load your first roll, then drop your scans into it."
+              action={
+                <Link href="/vault/rolls/new">
+                  <Button variant="primary">Load your first roll</Button>
+                </Link>
+              }
+            />
+          </Reveal>
+        ) : (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {recentRolls.map((roll, i) => (
+                <Reveal key={roll.id} index={i} delay={0.1}>
+                  <VaultRollCard roll={roll} priority={i < 2} />
+                </Reveal>
+              ))}
+            </div>
+
+            {rollCount > RECENT_LIMIT && (
+              <Reveal delay={0.16} className="flex justify-center pt-2">
+                <Link href="/vault/rolls">
+                  <Button variant="ghost" size="sm">
+                    View all {rollCount} rolls
+                  </Button>
+                </Link>
+              </Reveal>
+            )}
+          </>
+        )}
+      </section>
+
+      <section className="space-y-5">
+        <Reveal delay={0.1}>
+          <SectionHeader
+            title="Archives"
+            description="Group rolls into collections."
+            action={<CreateArchiveButton />}
+          />
+        </Reveal>
+
+        {recentArchives.length === 0 ? (
+          <Reveal delay={0.12}>
+            <EmptyState
+              icon={FolderHeart}
+              title="No archives yet"
+              description="Archives group rolls into a collection you can share as one link — a trip, a year, a body of work."
+              action={<CreateArchiveButton />}
+            />
+          </Reveal>
+        ) : (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {recentArchives.map((archive, i) => (
+                <Reveal key={archive.id} index={i} delay={0.12}>
+                  <VaultArchiveCard archive={archive} />
+                </Reveal>
+              ))}
+            </div>
+
+            {archiveCount > RECENT_LIMIT - 1 && (
+              <Reveal delay={0.18} className="flex justify-center pt-2">
+                <Link href="/vault/archives">
+                  <Button variant="ghost" size="sm">
+                    View all {archiveCount} archives
+                  </Button>
+                </Link>
+              </Reveal>
+            )}
+          </>
+        )}
+      </section>
+    </div>
+  );
 }

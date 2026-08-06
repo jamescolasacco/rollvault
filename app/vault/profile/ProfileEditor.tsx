@@ -1,307 +1,329 @@
 "use client";
 
-import { useState, useRef, useCallback } from "react";
-import { User, Camera, Loader2, UploadCloud, ArrowLeft, X } from "lucide-react";
-import { Button } from "@/components/Button";
+import * as React from "react";
+import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import Cropper from "react-easy-crop";
+import { ExternalLink, Sparkles, UploadCloud, User } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Dialog } from "@/components/ui/Dialog";
+import { Field, Label, Textarea } from "@/components/ui/Field";
+import { Badge } from "@/components/ui/primitives";
+import { Reveal } from "@/components/ui/Reveal";
+import { toast } from "@/components/ui/Toast";
 import { getCroppedImg } from "@/lib/cropImage";
 import AccountSecurityCard from "./AccountSecurityCard";
+import PinnedRollsManager, { type PinnableRoll } from "./PinnedRollsManager";
 
-interface ProfileProps {
-    user: {
-        username: string;
-        email: string;
-        emailVerified: boolean;
-        totpEnabled: boolean;
-        bio: string | null;
-        avatar: string | null;
-        tier: string;
-        photoCount: number;
-    };
-    rolls: any[];
-}
+const FREE_TIER_LIMIT = 1000;
+const BIO_LIMIT = 280;
 
-import PinnedRollsManager from "./PinnedRollsManager";
+export default function ProfileEditor({
+  user,
+  rolls,
+}: {
+  user: {
+    username: string;
+    email: string;
+    emailVerified: boolean;
+    totpEnabled: boolean;
+    bio: string | null;
+    avatar: string | null;
+    tier: string;
+    photoCount: number;
+  };
+  rolls: PinnableRoll[];
+}) {
+  const router = useRouter();
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
 
-export default function ProfileEditor({ user, rolls }: ProfileProps) {
-    const [bio, setBio] = useState(user.bio || "");
-    const [avatar, setAvatar] = useState(user.avatar || "");
-    const [isSaving, setIsSaving] = useState(false);
-    const [isUploading, setIsUploading] = useState(false);
-    const [message, setMessage] = useState("");
-    const fileInputRef = useRef<HTMLInputElement>(null);
+  const [bio, setBio] = React.useState(user.bio ?? "");
+  const [avatar, setAvatar] = React.useState(user.avatar);
+  const [savingBio, setSavingBio] = React.useState(false);
 
-    // Cropping State
-    const [imageSrc, setImageSrc] = useState<string | null>(null);
-    const [crop, setCrop] = useState({ x: 0, y: 0 });
-    const [zoom, setZoom] = useState(1);
-    const [croppedAreaPixels, setCroppedAreaPixels] = useState<any>(null);
+  const [imageSrc, setImageSrc] = React.useState<string | null>(null);
+  const [crop, setCrop] = React.useState({ x: 0, y: 0 });
+  const [zoom, setZoom] = React.useState(1);
+  const [croppedArea, setCroppedArea] = React.useState<{
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  } | null>(null);
+  const [uploading, setUploading] = React.useState(false);
 
-    const onCropComplete = useCallback((_croppedArea: any, croppedAreaPixels: any) => {
-        setCroppedAreaPixels(croppedAreaPixels);
-    }, []);
+  const isFree = user.tier === "FREE";
+  const usage = Math.min(user.photoCount / FREE_TIER_LIMIT, 1);
+  const bioDirty = bio !== (user.bio ?? "");
 
-    const handleSave = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setIsSaving(true);
-        setMessage("");
+  const saveBio = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSavingBio(true);
+    try {
+      const res = await fetch("/api/user", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bio }),
+      });
+      if (!res.ok) throw new Error();
+      toast.success("Profile saved");
+      router.refresh();
+    } catch {
+      toast.error("Couldn't save your profile");
+    } finally {
+      setSavingBio(false);
+    }
+  };
 
-        try {
-            const res = await fetch("/api/user", {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ bio }),
-            });
+  const uploadAvatar = async () => {
+    if (!imageSrc || !croppedArea) return;
 
-            if (!res.ok) throw new Error("Failed to update profile");
-            setMessage("Profile saved successfully.");
-        } catch (err: any) {
-            setMessage(err.message || "An error occurred.");
-        } finally {
-            setIsSaving(false);
-        }
-    };
+    setUploading(true);
+    try {
+      const blob = await getCroppedImg(imageSrc, croppedArea);
+      if (!blob) throw new Error("Couldn't read that crop.");
 
-    const onFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        if (e.target.files && e.target.files.length > 0) {
-            const file = e.target.files[0];
-            const reader = new FileReader();
-            reader.addEventListener("load", () => {
-                setImageSrc(reader.result?.toString() || null);
-            });
-            reader.readAsDataURL(file);
-        }
-    };
+      const body = new FormData();
+      body.append("file", blob, "avatar.jpg");
 
-    const handleAvatarUpload = async () => {
-        if (!imageSrc || !croppedAreaPixels) return;
+      const res = await fetch("/api/user/avatar", { method: "POST", body });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Couldn't upload that avatar.");
+      }
 
-        setIsUploading(true);
-        setMessage("");
+      const data = await res.json();
+      setAvatar(data.user.avatar);
+      setImageSrc(null);
+      toast.success("Avatar updated");
+      router.refresh();
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Couldn't upload that avatar."
+      );
+    } finally {
+      setUploading(false);
+    }
+  };
 
-        try {
-            // Generate sliced Blob via Canvas
-            const croppedBlob = await getCroppedImg(imageSrc, croppedAreaPixels);
-            if (!croppedBlob) throw new Error("Could not extract crop");
+  return (
+    <div className="mx-auto max-w-2xl space-y-6">
+      <Reveal>
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+          Profile
+        </h1>
+        <p className="mt-1 text-sm text-text-muted">
+          How you appear on your public vault.
+        </p>
+      </Reveal>
 
-            // Build payload
-            const formData = new FormData();
-            formData.append("file", croppedBlob, "avatar.jpg");
+      <Reveal delay={0.04}>
+        <div className="space-y-6 rounded-xl border border-line bg-surface-raised p-6">
+          <div className="flex items-center gap-5">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              aria-label="Change avatar"
+              className="group relative h-20 w-20 shrink-0 overflow-hidden rounded-full bg-surface-inset ring-1 ring-line transition-shadow hover:ring-accent-line"
+            >
+              {avatar ? (
+                <Image
+                  src={avatar}
+                  alt=""
+                  fill
+                  sizes="80px"
+                  unoptimized={avatar.startsWith("data:")}
+                  className="object-cover"
+                />
+              ) : (
+                <span className="flex h-full items-center justify-center">
+                  <User className="h-7 w-7 text-text-faint" />
+                </span>
+              )}
+              <span className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity group-hover:opacity-100">
+                <UploadCloud className="h-5 w-5 text-white" />
+              </span>
+            </button>
 
-            const res = await fetch("/api/user/avatar", {
-                method: "POST",
-                body: formData,
-            });
-
-            if (!res.ok) throw new Error("Failed to upload avatar");
-            const data = await res.json();
-
-            // Clear modal state and update avatar UI
-            setImageSrc(null);
-            setAvatar(data.user.avatar);
-            setMessage("Avatar updated successfully.");
-        } catch (err: any) {
-            setMessage(err.message || "Upload failed.");
-            setImageSrc(null);
-        } finally {
-            setIsUploading(false);
-            if (fileInputRef.current) fileInputRef.current.value = "";
-        }
-    };
-
-    return (
-        <div className="max-w-xl mx-auto space-y-8">
-            <Link href="/vault" className="text-foreground/50 hover:text-foreground inline-flex items-center gap-2 mb-2 transition-colors text-sm font-mono uppercase tracking-widest">
-                <ArrowLeft className="w-4 h-4 shrink-0" /> Back to Your Vault
-            </Link>
-            <div>
-                <h1 className="text-3xl font-bold tracking-tight mb-2">Profile</h1>
-                <p className="text-foreground/60">Customize how you appear on your public vault.</p>
-            </div>
-
-            <div className="bg-card/20 border border-border rounded-xl p-8 space-y-8 shadow-2xl relative overflow-hidden">
-                {/* Glow effect */}
-                <div className="absolute top-0 right-0 w-64 h-64 bg-accent/5 rounded-full blur-[80px] pointer-events-none -translate-y-1/2 translate-x-1/2" />
-
-                <div className="flex items-center gap-6 relative z-10">
-                    <div
-                        onClick={() => fileInputRef.current?.click()}
-                        className="w-24 h-24 shrink-0 bg-[#050505] rounded-full border border-border/50 flex items-center justify-center overflow-hidden relative shadow-inner cursor-pointer group"
-                    >
-                        {avatar ? (
-                            <img src={avatar} className="w-full h-full object-cover group-hover:opacity-50 transition-opacity" alt="Avatar preview" />
-                        ) : (
-                            <User className="w-8 h-8 text-foreground opacity-20 group-hover:opacity-50 transition-opacity" />
-                        )}
-
-                        <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/40">
-                            {isUploading ? <Loader2 className="w-6 h-6 animate-spin text-white" /> : <UploadCloud className="w-6 h-6 text-white" />}
-                        </div>
-                    </div>
-
-                    <input
-                        type="file"
-                        ref={fileInputRef}
-                        className="hidden"
-                        accept="image/*"
-                        onChange={onFileChange}
-                    />
-
-                    <div>
-                        <h3 className="font-semibold text-lg">@{user.username}</h3>
-                        <a
-                            href={`/u/${user.username}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-sm font-mono text-accent hover:underline mt-1 inline-flex items-center gap-1"
-                        >
-                            View Public Page <Camera className="w-3 h-3" />
-                        </a>
-                        <p className="text-xs text-foreground/50 mt-1">Click the avatar to upload a new one.</p>
-                    </div>
-                </div>
-
-                <form onSubmit={handleSave} className="space-y-6 relative z-10">
-                    <div className="space-y-2">
-                        <label className="text-sm font-medium text-foreground/80">Bio</label>
-                        <textarea
-                            value={bio}
-                            onChange={(e) => setBio(e.target.value)}
-                            placeholder="Analog photographer based in..."
-                            rows={4}
-                            className="w-full bg-background/50 border border-border rounded-md px-4 py-3 text-sm focus:outline-none focus:border-accent/50 transition-colors resize-none"
-                        />
-                    </div>
-
-                    <div className="flex items-center gap-4 pt-4">
-                        <Button type="submit" variant="safelight" disabled={isSaving}>
-                            {isSaving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
-                            {isSaving ? "Saving..." : "Save Bio"}
-                        </Button>
-                        {message && (
-                            <span className={`text-sm ${message.includes("success") ? "text-green-500/80" : "text-accent"}`}>
-                                {message}
-                            </span>
-                        )}
-                    </div>
-                </form>
-            </div>
-
-            <AccountSecurityCard
-                user={{
-                    email: user.email,
-                    emailVerified: user.emailVerified,
-                    totpEnabled: user.totpEnabled,
-                }}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.addEventListener("load", () =>
+                  setImageSrc(reader.result?.toString() ?? null)
+                );
+                reader.readAsDataURL(file);
+                event.target.value = "";
+              }}
             />
 
-            {/* Subscription & Limits Card */}
-            <div className="bg-card/20 border border-border rounded-xl p-8 shadow-xl">
-                <div className="flex items-start justify-between mb-6">
-                    <div>
-                        <h2 className="text-xl font-bold tracking-tight flex items-center gap-2">
-                            Vault Capacity
-                            <span className={`text-xs px-2 py-0.5 rounded-full font-mono font-medium ${user.tier === "FREE" ? "bg-accent/20 text-accent" :
-                                user.tier === "ADMIN" ? "bg-purple-500/20 text-purple-400" :
-                                    "bg-amber-500/20 text-amber-400"
-                                }`}>
-                                {user.tier} PLAN
-                            </span>
-                        </h2>
-                        <p className="text-sm text-foreground/60 mt-1">
-                            {user.tier === "FREE" ? "You are currently on the free tier." : "You have unlimited storage capacity."}
-                        </p>
-                    </div>
-                    {user.tier === "FREE" && (
-                        <Button variant="safelight" className="text-xs h-8 px-3">
-                            Upgrade to Pro
-                        </Button>
-                    )}
-                </div>
+            <div className="min-w-0">
+              <p className="font-semibold tracking-tight">@{user.username}</p>
+              <Link
+                href={`/u/${user.username}`}
+                target="_blank"
+                className="mt-1 inline-flex items-center gap-1.5 text-sm text-accent transition-colors hover:text-accent-hover"
+              >
+                View public page
+                <ExternalLink className="h-3 w-3" />
+              </Link>
+              <p className="mt-1 text-xs text-text-faint">
+                Click the avatar to change it.
+              </p>
+            </div>
+          </div>
 
-                <div className="space-y-2">
-                    <div className="flex justify-between text-sm">
-                        <span className="text-foreground/80 font-medium">Storage Used</span>
-                        <span className="font-mono">
-                            {user.photoCount} / {user.tier === "FREE" ? "1,000" : "∞"} photos
-                        </span>
-                    </div>
-                    <div className="h-2 w-full bg-black rounded-full overflow-hidden border border-white/5 relative">
-                        {user.tier === "FREE" ? (
-                            <div
-                                className={`h-full transition-all duration-1000 ${(user.photoCount / 1000) > 0.9 ? "bg-red-500" : "bg-accent"
-                                    }`}
-                                style={{ width: `${Math.min((user.photoCount / 1000) * 100, 100)}%` }}
-                            />
-                        ) : (
-                            <div className="absolute inset-0 bg-gradient-to-r from-amber-500/20 via-amber-400/40 to-amber-500/20 animate-pulse" />
-                        )}
-                    </div>
-                    {user.tier === "FREE" && user.photoCount >= 1000 && (
-                        <p className="text-xs text-red-400 mt-2">
-                            You have reached your storage limit. Please upgrade to Pro to upload more photos.
-                        </p>
-                    )}
-                </div>
+          <form onSubmit={saveBio} className="space-y-4">
+            <Field
+              label="Bio"
+              hint={`${bio.length}/${BIO_LIMIT} characters`}
+            >
+              {(props) => (
+                <Textarea
+                  {...props}
+                  rows={3}
+                  value={bio}
+                  maxLength={BIO_LIMIT}
+                  onChange={(e) => setBio(e.target.value)}
+                  placeholder="Analog photographer based in…"
+                />
+              )}
+            </Field>
+
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              loading={savingBio}
+              disabled={!bioDirty}
+            >
+              {bioDirty ? "Save profile" : "Saved"}
+            </Button>
+          </form>
+        </div>
+      </Reveal>
+
+      <Reveal delay={0.06}>
+        <AccountSecurityCard
+          user={{
+            email: user.email,
+            emailVerified: user.emailVerified,
+            totpEnabled: user.totpEnabled,
+          }}
+        />
+      </Reveal>
+
+      {/* Capacity. The Pro plan is real but not open yet, so this states that
+          plainly instead of offering a button that does nothing. */}
+      <Reveal delay={0.08}>
+        <div className="space-y-4 rounded-xl border border-line bg-surface-raised p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <h2 className="font-semibold tracking-tight">Vault capacity</h2>
+              <Badge tone={isFree ? "neutral" : "caution"}>
+                {user.tier} plan
+              </Badge>
             </div>
 
-            {/* Pinned Rolls Manager Segment */}
-            <PinnedRollsManager initialRolls={rolls} />
-
-            {/* Cropper Modal Overlay */}
-            {imageSrc && (
-                <div className="fixed inset-0 z-[100] bg-background/95 backdrop-blur flex flex-col items-center justify-center p-4 sm:p-6 animate-in fade-in">
-                    <div className="w-full max-w-lg bg-card border border-border rounded-xl overflow-hidden shadow-2xl flex flex-col">
-                        <div className="flex items-center justify-between p-4 border-b border-border/50">
-                            <h3 className="font-bold tracking-tight">Align Avatar</h3>
-                            <button onClick={() => setImageSrc(null)} className="text-foreground/50 hover:text-foreground">
-                                <X className="w-5 h-5" />
-                            </button>
-                        </div>
-
-                        <div className="relative w-full h-[400px] bg-black">
-                            <Cropper
-                                image={imageSrc}
-                                crop={crop}
-                                zoom={zoom}
-                                aspect={1}
-                                cropShape="round"
-                                showGrid={false}
-                                onCropChange={setCrop}
-                                onCropComplete={onCropComplete}
-                                onZoomChange={setZoom}
-                            />
-                        </div>
-
-                        <div className="p-4 space-y-4 bg-card/50">
-                            <div>
-                                <label className="text-xs font-mono uppercase tracking-widest text-foreground/50 mb-2 block">Zoom</label>
-                                <input
-                                    type="range"
-                                    value={zoom}
-                                    min={1}
-                                    max={3}
-                                    step={0.1}
-                                    aria-labelledby="Zoom"
-                                    onChange={(e) => setZoom(Number(e.target.value))}
-                                    className="w-full accent-accent bg-border/50 h-1 rounded-lg appearance-none cursor-pointer"
-                                />
-                            </div>
-
-                            <div className="flex justify-end gap-3 pt-2">
-                                <Button variant="outline" onClick={() => setImageSrc(null)} disabled={isUploading}>
-                                    Cancel
-                                </Button>
-                                <Button variant="safelight" onClick={handleAvatarUpload} disabled={isUploading}>
-                                    {isUploading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
-                                    {isUploading ? "Uploading..." : "Save Crop"}
-                                </Button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+            {isFree && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.12em] text-text-faint">
+                <Sparkles className="h-3 w-3" />
+                Pro — coming soon
+              </span>
             )}
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex justify-between text-sm">
+              <span className="text-text-muted">Frames stored</span>
+              <span className="font-mono tabular-nums text-text">
+                {user.photoCount.toLocaleString()}
+                {isFree && ` / ${FREE_TIER_LIMIT.toLocaleString()}`}
+              </span>
+            </div>
+
+            <div className="h-1.5 overflow-hidden rounded-full bg-surface-inset">
+              <div
+                className={`h-full rounded-full transition-[width] duration-[--dur-slower] ${
+                  usage > 0.9 ? "bg-critical" : "bg-accent"
+                }`}
+                style={{ width: isFree ? `${usage * 100}%` : "100%" }}
+              />
+            </div>
+
+            <p className="text-xs text-text-faint">
+              {isFree
+                ? user.photoCount >= FREE_TIER_LIMIT
+                  ? "Your vault is full. Delete some frames to make room."
+                  : `${(FREE_TIER_LIMIT - user.photoCount).toLocaleString()} frames remaining on the free plan.`
+                : "Unlimited storage."}
+            </p>
+          </div>
         </div>
-    );
+      </Reveal>
+
+      <Reveal delay={0.1}>
+        <PinnedRollsManager initialRolls={rolls} />
+      </Reveal>
+
+      <Dialog
+        open={Boolean(imageSrc)}
+        onOpenChange={(next) => !uploading && !next && setImageSrc(null)}
+        title="Position your avatar"
+        description="Drag to reposition, and zoom to fill the circle."
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              disabled={uploading}
+              onClick={() => setImageSrc(null)}
+            >
+              Cancel
+            </Button>
+            <Button variant="primary" loading={uploading} onClick={uploadAvatar}>
+              Save avatar
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="relative h-72 overflow-hidden rounded-lg bg-black">
+            {imageSrc && (
+              <Cropper
+                image={imageSrc}
+                crop={crop}
+                zoom={zoom}
+                aspect={1}
+                cropShape="round"
+                showGrid={false}
+                onCropChange={setCrop}
+                onCropComplete={(_area, pixels) => setCroppedArea(pixels)}
+                onZoomChange={setZoom}
+              />
+            )}
+          </div>
+
+          <div>
+            <Label htmlFor="avatar-zoom">Zoom</Label>
+            <input
+              id="avatar-zoom"
+              type="range"
+              min={1}
+              max={3}
+              step={0.05}
+              value={zoom}
+              onChange={(event) => setZoom(Number(event.target.value))}
+              className="mt-2 h-1 w-full cursor-pointer appearance-none rounded-full bg-surface-active accent-accent"
+            />
+          </div>
+        </div>
+      </Dialog>
+    </div>
+  );
 }

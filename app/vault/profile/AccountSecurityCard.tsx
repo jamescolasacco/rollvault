@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/Button";
-import { Input } from "@/components/Input";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Field";
 
 interface AccountSecurityCardProps {
   user: {
@@ -211,10 +211,10 @@ export default function AccountSecurityCard({ user }: AccountSecurityCardProps) 
       : "bg-amber-500/15 text-amber-300 border border-amber-500/30";
 
   return (
-    <div className="bg-card/20 border border-border rounded-xl p-8 shadow-xl space-y-8">
+    <div className="space-y-6 rounded-xl border border-line bg-surface-raised p-6">
       <div className="space-y-1">
         <h2 className="text-xl font-bold tracking-tight">Account Security</h2>
-        <p className="text-sm text-foreground/60">
+        <p className="text-sm text-text-muted">
           Email verification is required for uploads. Authenticator app MFA is optional.
         </p>
       </div>
@@ -233,7 +233,7 @@ export default function AccountSecurityCard({ user }: AccountSecurityCardProps) 
 
       <form onSubmit={handleContactSave} className="space-y-4">
         <div className="space-y-2">
-          <label className="text-sm font-medium text-foreground/80">Email</label>
+          <label className="text-sm font-medium text-text">Email</label>
           <Input
             type="email"
             value={email}
@@ -242,12 +242,12 @@ export default function AccountSecurityCard({ user }: AccountSecurityCardProps) 
             required
           />
         </div>
-        <Button type="submit" variant="outline" disabled={isSaving}>
+        <Button type="submit" variant="secondary" disabled={isSaving}>
           {isSaving ? "Saving..." : "Save Email"}
         </Button>
       </form>
 
-      <div className="border border-border/50 rounded-lg p-4 space-y-3">
+      <div className="rounded-lg border border-line p-4 space-y-3">
         <div className="flex items-center justify-between gap-3">
           <p className="text-sm font-semibold">Email Verification</p>
           <span className={`text-xs px-2 py-1 rounded-full font-mono ${verificationBadgeClasses(emailVerified)}`}>
@@ -267,7 +267,7 @@ export default function AccountSecurityCard({ user }: AccountSecurityCardProps) 
               />
               <Button
                 type="button"
-                variant="safelight"
+                variant="primary"
                 disabled={isVerifyingEmail || emailCode.length !== 6}
                 onClick={verifyEmailCode}
               >
@@ -275,7 +275,7 @@ export default function AccountSecurityCard({ user }: AccountSecurityCardProps) 
               </Button>
             </div>
             <div className="flex flex-wrap items-center gap-3">
-              <Button type="button" variant="outline" disabled={isCodeSending} onClick={requestEmailCode}>
+              <Button type="button" variant="secondary" disabled={isCodeSending} onClick={requestEmailCode}>
                 {isCodeSending ? "Sending..." : "Send Email Code"}
               </Button>
             </div>
@@ -283,11 +283,11 @@ export default function AccountSecurityCard({ user }: AccountSecurityCardProps) 
         )}
       </div>
 
-      <div className="border border-border/50 rounded-lg p-4 space-y-4">
+      <div className="rounded-lg border border-line p-4 space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div>
             <p className="text-sm font-semibold">Authenticator App (Optional)</p>
-            <p className="text-xs text-foreground/60 mt-1">
+            <p className="text-xs text-text-muted mt-1">
               Use Google Authenticator, 1Password, or Authy for TOTP-based MFA.
             </p>
           </div>
@@ -299,15 +299,15 @@ export default function AccountSecurityCard({ user }: AccountSecurityCardProps) 
         {!totpEnabled ? (
           <div className="space-y-4">
             {!mfaSetupSecret ? (
-              <Button type="button" variant="outline" disabled={isMfaSettingUp} onClick={startMfaSetup}>
+              <Button type="button" variant="secondary" disabled={isMfaSettingUp} onClick={startMfaSetup}>
                 {isMfaSettingUp ? "Generating..." : "Generate Setup Key"}
               </Button>
             ) : (
               <div className="space-y-3">
-                <p className="text-sm text-foreground/70">
+                <p className="text-sm text-text-muted">
                   Add this key in your authenticator app and enter a fresh 6-digit code to enable:
                 </p>
-                <div className="bg-black/30 border border-border rounded-md p-3">
+                <div className="bg-black/30 rounded-md border border-line p-3">
                   <p className="text-xs font-mono break-all">{mfaSetupSecret}</p>
                 </div>
                 {mfaSetupUri && (
@@ -329,14 +329,14 @@ export default function AccountSecurityCard({ user }: AccountSecurityCardProps) 
                   />
                   <Button
                     type="button"
-                    variant="safelight"
+                    variant="primary"
                     disabled={isMfaEnabling || mfaSetupCode.length !== 6}
                     onClick={enableMfa}
                   >
                     {isMfaEnabling ? "Enabling..." : "Enable Authenticator"}
                   </Button>
                 </div>
-                <Button type="button" variant="outline" disabled={isMfaSettingUp} onClick={startMfaSetup}>
+                <Button type="button" variant="secondary" disabled={isMfaSettingUp} onClick={startMfaSetup}>
                   Regenerate Key
                 </Button>
               </div>
@@ -344,7 +344,7 @@ export default function AccountSecurityCard({ user }: AccountSecurityCardProps) 
           </div>
         ) : (
           <form onSubmit={disableMfa} className="space-y-3">
-            <p className="text-sm text-foreground/70">
+            <p className="text-sm text-text-muted">
               To disable MFA, enter your password and current authenticator code.
             </p>
             <Input
@@ -363,7 +363,7 @@ export default function AccountSecurityCard({ user }: AccountSecurityCardProps) 
               maxLength={6}
               required
             />
-            <Button type="submit" variant="outline" disabled={isMfaDisabling}>
+            <Button type="submit" variant="secondary" disabled={isMfaDisabling}>
               {isMfaDisabling ? "Disabling..." : "Disable Authenticator"}
             </Button>
           </form>

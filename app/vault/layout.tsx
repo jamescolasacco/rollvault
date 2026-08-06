@@ -1,48 +1,64 @@
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import Link from "next/link";
-import { Film } from "lucide-react";
-import { LogoutButton } from "@/components/LogoutButton";
+import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { VaultChrome } from "@/components/vault/VaultChrome";
+import type { PaletteItem } from "@/components/vault/CommandPalette";
 
-export default async function VaultLayout({ children }: { children: React.ReactNode }) {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-        redirect("/login");
-    }
+export default async function VaultLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) redirect("/login");
 
-    const user = await prisma.user.findUnique({
-        where: { id: session.user.id },
-        select: { emailVerified: true },
-    });
+  const user = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: { username: true, emailVerified: true },
+  });
 
-    if (!user || !user.emailVerified) {
-        redirect("/login");
-    }
+  if (!user?.emailVerified) redirect("/login");
 
-    return (
-        <div className="min-h-screen flex flex-col">
-            <header className="px-6 h-16 flex items-center justify-between border-b border-border/50 sticky top-0 bg-background/80 backdrop-blur-md z-40">
-                <div className="flex items-center gap-6">
-                    <Link href="/" className="flex items-center gap-2 font-serif italic text-xl tracking-wide text-foreground/80 hover:text-foreground transition-colors">
-                        <img src="/logo.png" alt="RollVault" className="h-6 sm:h-7 w-auto" />
-                    </Link>
-                    <div className="h-4 w-px bg-border/50 hidden sm:block" />
-                    <Link href="/vault" className="text-sm font-medium text-foreground/70 hover:text-foreground transition-colors hidden sm:block">
-                        Your Vault
-                    </Link>
-                </div>
-                <div className="flex items-center gap-6">
-                    <Link href="/vault/profile" className="text-sm text-foreground/60 hover:text-foreground font-mono uppercase tracking-wider transition-colors">
-                        {session.user?.name}
-                    </Link>
-                    <LogoutButton />
-                </div>
-            </header>
-            <main className="flex-1 p-4 sm:p-6 max-w-5xl mx-auto w-full">
-                {children}
-            </main>
-        </div>
-    );
+  // Fetched here rather than in the palette so the palette opens instantly
+  // with no loading state. A vault is a few hundred rows at most.
+  const [rolls, archives] = await Promise.all([
+    prisma.roll.findMany({
+      where: { userId: session.user.id },
+      orderBy: { updatedAt: "desc" },
+      select: { id: true, title: true, filmStock: true },
+    }),
+    prisma.archive.findMany({
+      where: { userId: session.user.id },
+      orderBy: { updatedAt: "desc" },
+      select: { id: true, title: true },
+    }),
+  ]);
+
+  const paletteItems: PaletteItem[] = [
+    ...rolls.map((roll) => ({
+      id: roll.id,
+      title: roll.title,
+      href: `/vault/rolls/${roll.id}`,
+      kind: "roll" as const,
+      subtitle: roll.filmStock,
+    })),
+    ...archives.map((archive) => ({
+      id: archive.id,
+      title: archive.title,
+      href: `/vault/archives/${archive.id}`,
+      kind: "archive" as const,
+      subtitle: "Archive",
+    })),
+  ];
+
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <VaultChrome username={user.username} items={paletteItems} />
+      {/* Bottom padding clears the mobile tab bar. */}
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-8 sm:px-6 sm:pb-16">
+        {children}
+      </main>
+    </div>
+  );
 }

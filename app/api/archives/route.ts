@@ -4,53 +4,59 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 export async function GET() {
-    try {
-        const session = await getServerSession(authOptions);
-        if (!(session?.user as any)?.id) {
-            return new NextResponse("Unauthorized", { status: 401 });
-        }
-        if ((session?.user as any)?.emailVerified === false) {
-            return new NextResponse("Email verification required", { status: 403 });
-        }
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
 
-        const archives = await prisma.archive.findMany({
-            where: { userId: (session?.user as any).id },
-            include: { rolls: true },
-            orderBy: { createdAt: "desc" }
-        });
+  const archives = await prisma.archive.findMany({
+    where: { userId: session.user.id },
+    orderBy: { updatedAt: "desc" },
+    select: {
+      id: true,
+      title: true,
+      description: true,
+      showOnProfile: true,
+      rolls: { select: { id: true } },
+    },
+  });
 
-        return NextResponse.json(archives);
-    } catch (error) {
-        return new NextResponse("Internal Server Error", { status: 500 });
-    }
+  return NextResponse.json({ archives });
 }
 
 export async function POST(req: Request) {
-    try {
-        const session = await getServerSession(authOptions);
-        if (!(session?.user as any)?.id) {
-            return new NextResponse("Unauthorized", { status: 401 });
-        }
-        if ((session?.user as any)?.emailVerified === false) {
-            return new NextResponse("Email verification required", { status: 403 });
-        }
-
-        const { title, description } = await req.json();
-
-        if (!title) {
-            return new NextResponse("Title is required", { status: 400 });
-        }
-
-        const archive = await prisma.archive.create({
-            data: {
-                title,
-                description,
-                userId: (session?.user as any).id
-            }
-        });
-
-        return NextResponse.json(archive);
-    } catch (error) {
-        return new NextResponse("Internal Server Error", { status: 500 });
+  try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const body = await req.json();
+    const title = typeof body.title === "string" ? body.title.trim() : "";
+    const description =
+      typeof body.description === "string" ? body.description.trim() : "";
+
+    if (!title) {
+      return NextResponse.json(
+        { error: "Give the archive a name." },
+        { status: 400 }
+      );
+    }
+
+    const archive = await prisma.archive.create({
+      data: {
+        title: title.slice(0, 80),
+        description: description.slice(0, 300) || null,
+        userId: session.user.id,
+      },
+      select: { id: true, title: true, description: true },
+    });
+
+    // Wrapped rather than returned bare so the shape matches every other
+    // endpoint and errors can travel alongside data.
+    return NextResponse.json({ archive }, { status: 201 });
+  } catch (error) {
+    console.error("Archive create error", error);
+    return NextResponse.json({ error: "Couldn't create the archive." }, { status: 500 });
+  }
 }

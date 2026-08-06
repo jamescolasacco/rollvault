@@ -1,145 +1,166 @@
 import Link from "next/link";
-import { Button } from "@/components/Button";
-import { Camera, Film } from "lucide-react";
+import Image from "next/image";
 import { getServerSession } from "next-auth";
+import { ArrowRight, Film } from "lucide-react";
 import { authOptions } from "@/lib/auth";
-import { stat } from "fs/promises";
-import { join } from "path";
+import { Button } from "@/components/ui/Button";
+import { Reveal } from "@/components/ui/Reveal";
+import { DEMO_FRAMES } from "./demo/demoData";
 
 export default async function Home() {
   const session = await getServerSession(authOptions);
 
-  // Check which demo files exist to prevent next.js SSR errors
-  const demoFiles = await Promise.all([1, 2, 3, 4, 5].map(async (frame) => {
-    try {
-      await stat(join(process.cwd(), "public", "demo", `${frame}.webp`));
-      return true;
-    } catch {
-      return false;
-    }
-  }));
-
   return (
-    <div className="flex flex-col min-h-screen">
-      <header className="px-6 h-16 flex items-center justify-between border-b border-border/50 sticky top-0 bg-background/80 backdrop-blur-md z-40">
-        <Link href="/" className="flex items-center gap-2 font-serif italic text-xl tracking-wide text-foreground/80 hover:text-foreground transition-colors">
-          <img src="/logo.png" alt="RollVault" className="h-6 sm:h-7 w-auto" />
-        </Link>
-        <nav className="flex items-center gap-4">
-          {session ? (
-            <Link href="/vault">
-              <Button size="sm" variant="safelight">Your Vault</Button>
-            </Link>
-          ) : (
-            <>
-              <Link href="/login" className="text-sm text-foreground/70 hover:text-foreground transition-colors">
-                Log in
-              </Link>
-              <Link href="/register">
-                <Button size="sm" variant="safelight">Get Started</Button>
-              </Link>
-            </>
-          )}
-        </nav>
-      </header>
+    <div className="flex min-h-dvh flex-col">
+      <header className="sticky top-0 z-40 border-b border-line bg-surface/85 backdrop-blur-md">
+        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-4 sm:px-6">
+          <Link href="/" aria-label="RollVault home">
+            <Image
+              src="/logo.png"
+              alt="RollVault"
+              width={128}
+              height={32}
+              priority
+              className="h-6 w-auto"
+            />
+          </Link>
 
-      <main className="flex-1 flex flex-col items-center justify-center relative overflow-hidden px-4 sm:px-6 pt-16 sm:pt-24 pb-20 sm:pb-32">
-        {/* Decorative background blur */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-accent/5 rounded-full blur-[100px] pointer-events-none" />
-
-        <div className="max-w-3xl text-center space-y-8 z-10 relative">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-border bg-card/50 text-xs font-mono text-foreground/60 mb-4">
-            <span className="w-2 h-2 rounded-full bg-accent animate-pulse" />
-            Now in public beta
-          </div>
-
-          <h1 className="text-4xl sm:text-5xl md:text-7xl font-bold tracking-tight px-2 sm:px-0 leading-[1.2]">
-            Your film, <br />
-            <span className="text-foreground italic font-serif inline-block" style={{ filter: 'opacity(50%)' }}>beautifully displayed.</span>
-          </h1>
-
-          <p className="text-lg md:text-xl text-foreground/60 max-w-xl mx-auto text-balance px-2 sm:px-0">
-            RollVault is the home for your analog photography.
-            <br />
-            Upload your developed rolls, organize them, and share your visual vault.
-          </p>
-
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4 w-full px-4 sm:px-0">
+          <nav className="flex items-center gap-2">
             {session ? (
-              <Link href="/vault" className="w-full sm:w-auto">
-                <Button size="lg" variant="safelight" className="gap-2 w-full sm:w-auto">
-                  Visit your vault
-                  <Film className="w-4 h-4" />
+              <Link href="/vault">
+                <Button variant="primary" size="sm">
+                  Your vault
                 </Button>
               </Link>
             ) : (
-              <Link href="/register" className="w-full sm:w-auto">
-                <Button size="lg" variant="safelight" className="gap-2 w-full sm:w-auto">
-                  Start your vault
-                  <Film className="w-4 h-4" />
+              <>
+                <Link href="/login">
+                  <Button variant="ghost" size="sm">
+                    Log in
+                  </Button>
+                </Link>
+                <Link href="/register">
+                  <Button variant="primary" size="sm">
+                    Get started
+                  </Button>
+                </Link>
+              </>
+            )}
+          </nav>
+        </div>
+      </header>
+
+      <main className="relative flex-1 overflow-hidden">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute left-1/2 top-0 h-[600px] w-[900px] -translate-x-1/2 rounded-full bg-accent/[0.06] blur-[130px]"
+        />
+
+        <section className="relative mx-auto w-full max-w-3xl px-4 pb-16 pt-20 text-center sm:px-6 sm:pt-28">
+          <Reveal>
+            <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface-raised px-3 py-1 font-mono text-[11px] uppercase tracking-[0.12em] text-text-muted">
+              <span className="relative flex h-1.5 w-1.5">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-accent" />
+              </span>
+              Now in public beta
+            </span>
+          </Reveal>
+
+          <Reveal delay={0.06}>
+            <h1 className="mt-7 text-balance text-4xl font-semibold leading-[1.08] tracking-tight sm:text-6xl">
+              Your film,
+              <br />
+              <span className="font-serif italic text-text-subtle">
+                beautifully displayed.
+              </span>
+            </h1>
+          </Reveal>
+
+          <Reveal delay={0.1}>
+            <p className="mx-auto mt-6 max-w-lg text-pretty text-base leading-relaxed text-text-muted sm:text-lg">
+              RollVault is the home for your analog photography. Upload your
+              developed rolls, keep the details that matter, and share a
+              portfolio that gets out of the way of the work.
+            </p>
+          </Reveal>
+
+          <Reveal delay={0.14}>
+            <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
+              <Link href={session ? "/vault" : "/register"} className="w-full sm:w-auto">
+                <Button variant="primary" size="lg" block>
+                  {session ? "Go to your vault" : "Start your vault"}
+                  <Film className="h-4 w-4" />
                 </Button>
               </Link>
-            )}
-            <Link href="/demo" className="w-full sm:w-auto">
-              <Button size="lg" variant="outline" className="w-full sm:w-auto">
-                View Demo
-              </Button>
-            </Link>
-          </div>
-        </div>
+              <Link href="/demo" className="w-full sm:w-auto">
+                <Button variant="secondary" size="lg" block>
+                  See a roll
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              </Link>
+            </div>
+          </Reveal>
+        </section>
 
-        {/* Simplified Film Strip (No Sprockets) */}
-        <div className="mt-12 sm:mt-16 w-full max-w-6xl animate-in fade-in slide-in-from-bottom-8 duration-1000 delay-300">
-          <div className="relative overflow-hidden">
-            {/* Scroll Viewport */}
-            <div className="w-full overflow-x-auto overflow-y-hidden snap-x snap-mandatory relative z-10 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-              <div className="flex flex-nowrap w-max gap-3 sm:gap-6 px-4 sm:px-8 py-4 sm:py-8 items-center">
-                {[1, 2, 3, 4, 5].map((frame, index) => {
-                  const fileExists = demoFiles[index];
-                  return (
-                    <div
-                      key={frame}
-                      style={{ flex: "0 0 auto" }}
-                      className="w-56 sm:w-96 h-40 sm:h-64 bg-[#0a0a0a] rounded-sm ring-1 ring-white/5 overflow-hidden relative snap-center shadow-2xl transition-all duration-700 hover:scale-[1.02] hover:ring-white/10 group/frame"
-                    >
-                      <div className="absolute inset-0 bg-gradient-to-tr from-[#050505] to-zinc-900/40 z-0 pointer-events-none" />
-
-                      {/* Frame Label */}
-                      <div className="absolute top-3 left-3 z-30 opacity-40">
-                        <span className="font-mono text-[8px] sm:text-[10px] text-white tracking-[0.2em]">FRAME {String(frame).padStart(2, '0')}</span>
-                      </div>
-
-                      {/* Fallback if no image */}
-                      {!fileExists && (
-                        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center opacity-10 pointer-events-none">
-                          <Camera className="w-12 h-12" />
-                        </div>
-                      )}
-
-                      {/* The actual image */}
-                      {fileExists && (
-                        <img
-                          src={`/demo/${frame}.webp`}
-                          alt={`Demo Frame ${frame}`}
-                          className="absolute inset-0 w-full h-full object-cover z-20 opacity-80 group-hover/frame:opacity-100 transition duration-700 mix-blend-screen scale-[1.01]"
-                        />
-                      )}
-
-                      {/* Subtle Inner Shadow */}
-                      <div className="absolute inset-0 shadow-[inner_0_0_40px_rgba(0,0,0,0.8)] z-30 pointer-events-none" />
-                    </div>
-                  )
-                })}
+        {/* A strip of real frames, sized and lit the way the actual viewer
+            renders them — not a stylised approximation of it. */}
+        <Reveal delay={0.2} y={24} className="relative pb-24">
+          <div className="scrollbar-none flex snap-x snap-mandatory gap-4 overflow-x-auto px-[max(1rem,calc(50vw-32rem))] pb-4 sm:gap-6">
+            {DEMO_FRAMES.map((frame, i) => (
+              <div
+                key={frame.id}
+                className="relative aspect-[3/2] w-64 shrink-0 snap-center overflow-hidden rounded-sm bg-surface-inset ring-1 ring-line shadow-[0_20px_50px_-24px_rgba(0,0,0,0.9)] sm:w-96"
+              >
+                <Image
+                  src={frame.url}
+                  alt=""
+                  fill
+                  sizes="(max-width: 640px) 256px, 384px"
+                  priority={i < 2}
+                  className="object-cover"
+                />
+                <span className="absolute left-3 top-3 font-mono text-[9px] tracking-[0.18em] text-white/45">
+                  FRAME {String(i + 1).padStart(2, "0")}
+                </span>
               </div>
-            </div>
-
-            {/* Edge Labels */}
-            <div className="absolute top-1/2 left-4 -translate-y-1/2 font-mono text-[10px] sm:text-xs text-yellow-600/20 mix-blend-overlay rotate-90 pointer-events-none tracking-[1em] z-30 uppercase">
-              RollVault Safelight
-            </div>
+            ))}
           </div>
-        </div>
+
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-surface to-transparent sm:w-32"
+          />
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-surface to-transparent sm:w-32"
+          />
+        </Reveal>
       </main>
+
+      <footer className="border-t border-line">
+        <div className="mx-auto flex w-full max-w-6xl flex-col items-center justify-between gap-3 px-4 py-8 sm:flex-row sm:px-6">
+          <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-text-faint">
+            RollVault — a free service for film photographers
+          </p>
+          <nav className="flex items-center gap-5 text-sm text-text-muted">
+            <Link href="/demo" className="transition-colors hover:text-text">
+              Demo
+            </Link>
+            <Link href="/login" className="transition-colors hover:text-text">
+              Log in
+            </Link>
+            <a
+              href="https://github.com/jamescolasacco/rollvault"
+              target="_blank"
+              rel="noreferrer"
+              className="transition-colors hover:text-text"
+            >
+              Source
+            </a>
+          </nav>
+        </div>
+      </footer>
     </div>
   );
 }
