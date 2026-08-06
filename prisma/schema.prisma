@@ -43,18 +43,44 @@ model Roll {
   photos        Photo[]
   archives      Archive[]
   dateDeveloped DateTime?
+
+  // Film metadata. The vocabulary this audience actually thinks in — it
+  // previously had nowhere to live but unstructured prose in `description`.
+  // All optional: a roll is still valid with none of it filled in.
+  filmStock     String?
+  camera        String?
+  lens          String?
+  iso           Int?
+  lab           String?
+
   createdAt     DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  @@index([userId, updatedAt])
+  @@index([userId, pinOrder])
 }
 
 model Photo {
   id         String   @id @default(uuid())
+  /// Full-size derivative (long edge 2400). Kept as `url` for compatibility.
   url        String
+  /// Long edge 1400 — what the filmstrip and lightbox actually load.
+  displayUrl String?
+  /// Long edge 400 — covers and contact-sheet thumbnails.
+  thumbUrl   String?
+  /// Intrinsic dimensions of `url`, post EXIF rotation. Without these every
+  /// image on the site caused layout shift as it loaded.
+  width      Int?
+  height     Int?
+  /// Inline base64 LQIP for next/image placeholder="blur".
+  blurDataUrl String?
   caption    String?
   rollId     String
   roll       Roll     @relation(fields: [rollId], references: [id], onDelete: Cascade)
   orderIndex Int      @default(0)
   createdAt  DateTime @default(now())
+
+  @@index([rollId, orderIndex])
 }
 
 model Archive {

@@ -2,151 +2,120 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { mkdir } from "fs/promises";
-import { join } from "path";
-import { v4 as uuidv4 } from "uuid";
-import sharp from "sharp";
+import { processImage, validateUploadFile } from "@/lib/images";
 import { buildUploadVerificationMessage } from "@/lib/uploadVerification";
 
-const MAX_FILES_PER_UPLOAD = 50;
-const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // 20MB
-const ALLOWED_IMAGE_MIME_TYPES = new Set([
-    "image/jpeg",
-    "image/png",
-    "image/webp",
-    "image/gif",
-    "image/heic",
-    "image/heif",
-]);
+export const FREE_TIER_PHOTO_LIMIT = 1000;
 
+/**
+ * Single-file upload.
+ *
+ * This route used to take the whole batch in one request, which meant a
+ * 50-file upload was one opaque spinner and a single unreadable file failed
+ * all fifty. One file per request gives the client real per-file progress
+ * (via XHR upload events, which fetch cannot report) and lets a failure be
+ * retried on its own.
+ */
 export async function POST(req: Request) {
-    try {
-        const session = await getServerSession(authOptions);
-        if (!session?.user?.id) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        }
-        if (!session.user.emailVerified) {
-            return NextResponse.json({ error: "Email verification required." }, { status: 403 });
-        }
-
-        const formData = await req.formData();
-        const rollId = formData.get("rollId") as string;
-        const files = formData.getAll("files") as File[];
-
-        if (!rollId || files.length === 0) {
-            return NextResponse.json({ error: "Missing rollId or files" }, { status: 400 });
-        }
-
-        if (files.length > MAX_FILES_PER_UPLOAD) {
-            return NextResponse.json(
-                { error: `Too many files. Maximum ${MAX_FILES_PER_UPLOAD} per upload.` },
-                { status: 400 }
-            );
-        }
-
-        for (const file of files) {
-            if (!file || !file.type || !ALLOWED_IMAGE_MIME_TYPES.has(file.type)) {
-                return NextResponse.json({ error: "Unsupported file type." }, { status: 400 });
-            }
-            if (file.size > MAX_FILE_SIZE_BYTES) {
-                return NextResponse.json(
-                    { error: `Each file must be ${MAX_FILE_SIZE_BYTES / (1024 * 1024)}MB or less.` },
-                    { status: 400 }
-                );
-            }
-        }
-
-        // Verify roll belongs to user and get their tier
-        const roll = await prisma.roll.findUnique({
-            where: { id: rollId },
-            include: {
-                photos: { orderBy: { orderIndex: 'desc' }, take: 1 },
-                user: {
-                    select: {
-                        tier: true,
-                        id: true,
-                        emailVerified: true,
-                    }
-                }
-            }
-        });
-
-        if (!roll || roll.userId !== session.user.id) {
-            return NextResponse.json({ error: "Unauthorized roll access" }, { status: 403 });
-        }
-
-        const uploadLockMessage = buildUploadVerificationMessage({
-            emailVerified: roll.user.emailVerified,
-        });
-        if (uploadLockMessage) {
-            return NextResponse.json({ error: uploadLockMessage }, { status: 403 });
-        }
-
-        // Enforce Free Tier Photo Limits
-        if (roll.user.tier === "FREE") {
-            const totalPhotos = await prisma.photo.count({
-                where: { roll: { userId: roll.user.id } }
-            });
-
-            if (totalPhotos + files.length > 1000) {
-                return NextResponse.json(
-                    { error: `Free tier limit reached (1000 photos maximum). You currently have ${totalPhotos} photos. Please delete some or upgrade to Pro.` },
-                    { status: 403 }
-                );
-            }
-        }
-
-        let currentMaxOrder = roll.photos.length > 0 ? roll.photos[0].orderIndex : -1;
-
-        const uploadDir = join(process.cwd(), "public", "uploads");
-        await mkdir(uploadDir, { recursive: true });
-
-        const createdPhotos = [];
-
-        for (const file of files) {
-            const bytes = await file.arrayBuffer();
-            const buffer = Buffer.from(bytes);
-
-            // Enforce webp conversion sequence
-            const filename = `${uuidv4()}.webp`;
-            const filepath = join(uploadDir, filename);
-
-            // Execute high-performance image compression pipeline
-            try {
-                await sharp(buffer)
-                    .resize({
-                        width: 2400,
-                        height: 2400,
-                        fit: "inside",
-                        withoutEnlargement: true
-                    })
-                    .webp({ quality: 80, effort: 4 })
-                    .toFile(filepath);
-            } catch {
-                return NextResponse.json(
-                    { error: "One or more files could not be processed as valid images." },
-                    { status: 400 }
-                );
-            }
-
-            const url = `/uploads/${filename}`;
-
-            currentMaxOrder += 1;
-
-            const newPhoto = await prisma.photo.create({
-                data: {
-                    url,
-                    rollId,
-                    orderIndex: currentMaxOrder,
-                },
-            });
-
-            createdPhotos.push(newPhoto);
-        }
-
-        return NextResponse.json({ success: true, count: createdPhotos.length, photos: createdPhotos });
-    } catch (error) {
-        console.error("Batch upload error", error);
-        return NextResponse.json({ error: "Upload failed" }, { status: 500 });
+  try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const formData = await req.formData();
+    const rollId = formData.get("rollId");
+    const file = formData.get("file");
+
+    if (typeof rollId !== "string" || !rollId) {
+      return NextResponse.json({ error: "Missing rollId" }, { status: 400 });
+    }
+    if (!(file instanceof File)) {
+      return NextResponse.json({ error: "Missing file" }, { status: 400 });
+    }
+
+    const validationError = validateUploadFile(file);
+    if (validationError) {
+      return NextResponse.json({ error: validationError }, { status: 400 });
+    }
+
+    const roll = await prisma.roll.findUnique({
+      where: { id: rollId },
+      select: {
+        userId: true,
+        user: { select: { id: true, tier: true, emailVerified: true } },
+      },
+    });
+
+    if (!roll || roll.userId !== session.user.id) {
+      return NextResponse.json({ error: "Roll not found" }, { status: 404 });
+    }
+
+    const lockMessage = buildUploadVerificationMessage({
+      emailVerified: roll.user.emailVerified,
+    });
+    if (lockMessage) {
+      return NextResponse.json({ error: lockMessage }, { status: 403 });
+    }
+
+    if (roll.user.tier === "FREE") {
+      const totalPhotos = await prisma.photo.count({
+        where: { roll: { userId: roll.user.id } },
+      });
+      if (totalPhotos >= FREE_TIER_PHOTO_LIMIT) {
+        return NextResponse.json(
+          {
+            error: `Vault is full — the free plan holds ${FREE_TIER_PHOTO_LIMIT} photos. Delete some frames to make room.`,
+          },
+          { status: 403 }
+        );
+      }
+    }
+
+    const buffer = Buffer.from(await file.arrayBuffer());
+
+    let processed;
+    try {
+      processed = await processImage(buffer);
+    } catch {
+      return NextResponse.json(
+        { error: "That file couldn't be read as an image." },
+        { status: 400 }
+      );
+    }
+
+    // Order is assigned inside a transaction rather than read-then-write,
+    // because the client uploads several files concurrently and a plain
+    // max()+1 would hand the same index to two of them.
+    const photo = await prisma.$transaction(async (tx) => {
+      const last = await tx.photo.findFirst({
+        where: { rollId },
+        orderBy: { orderIndex: "desc" },
+        select: { orderIndex: true },
+      });
+
+      return tx.photo.create({
+        data: {
+          rollId,
+          url: processed.url,
+          displayUrl: processed.displayUrl,
+          thumbUrl: processed.thumbUrl,
+          width: processed.width,
+          height: processed.height,
+          blurDataUrl: processed.blurDataUrl,
+          orderIndex: (last?.orderIndex ?? -1) + 1,
+        },
+      });
+    });
+
+    await prisma.roll.update({
+      where: { id: rollId },
+      data: { updatedAt: new Date() },
+    });
+
+    return NextResponse.json({ photo });
+  } catch (error) {
+    console.error("Upload error", error);
+    return NextResponse.json({ error: "Upload failed" }, { status: 500 });
+  }
 }
