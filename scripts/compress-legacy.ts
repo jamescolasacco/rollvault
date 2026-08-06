@@ -102,7 +102,7 @@ async function processLegacyImages() {
                 demoCount++;
             }
         }
-    } catch (e) {
+    } catch {
         console.log("No demo directory found or error reading.");
     }
 

@@ -42,8 +42,10 @@ export function VaultRollCard({
       className={cn(
         "group relative flex items-center gap-4 overflow-hidden rounded-xl border p-3.5",
         "transition-colors duration-[--dur-base]",
+        // A pinned roll gets a marked border, not a wash of colour — a tinted
+        // fill made the card compete with the cover sitting inside it.
         pinned
-          ? "border-pin/25 bg-pin-soft hover:border-pin/40"
+          ? "border-pin/35 bg-surface-raised hover:border-pin/55"
           : "border-line bg-surface-raised hover:border-line-strong"
       )}
     >

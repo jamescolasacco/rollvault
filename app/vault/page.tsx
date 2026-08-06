@@ -23,7 +23,10 @@ export default async function VaultPage() {
     await Promise.all([
       prisma.roll.findMany({
         where: { userId },
-        orderBy: [{ pinOrder: "asc" }, { updatedAt: "desc" }],
+        // Strictly by recency. Ordering by pinOrder first put NULLs (unpinned)
+        // ahead of pinned rolls in SQLite, so pinned work sorted last — and
+        // "Recent rolls" should mean recent regardless.
+        orderBy: { updatedAt: "desc" },
         take: RECENT_LIMIT,
         select: {
           id: true,

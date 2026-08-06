@@ -27,24 +27,19 @@ export default function DemoPage() {
 
       <GalleryHeader back={{ href: "/", label: "RollVault" }} />
 
-      <div className="shrink-0 px-6 pb-4 pt-6 text-center sm:pt-8">
-        <div className="mb-3 flex justify-center">
-          <span className="rounded-full border border-line px-3 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-text-faint">
-            Demo roll
-          </span>
-        </div>
-
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-4xl">
+      {/* Kept deliberately compact: every line here is height taken away from
+          the photographs, which are the thing being demonstrated. */}
+      <div className="shrink-0 px-6 pb-3 pt-5 text-center">
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
           {DEMO_ROLL.title}
         </h1>
-        <p className="mx-auto mt-3 max-w-2xl font-serif text-base italic text-text-muted sm:text-lg">
+        <p className="mx-auto mt-2 max-w-2xl font-serif text-sm italic text-text-muted sm:text-base">
           {DEMO_ROLL.description}
         </p>
-
-        <div className="mt-4 flex flex-col items-center gap-2">
+        <div className="mt-3 flex flex-col items-center gap-1.5">
           <FilmMeta roll={DEMO_ROLL} className="justify-center" />
-          <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-text-faint sm:text-[11px]">
-            {DEMO_FRAMES.length} frames · click any frame to open it full screen
+          <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-text-faint">
+            Demo · {DEMO_FRAMES.length} frames · click one to open it full screen
           </p>
         </div>
       </div>

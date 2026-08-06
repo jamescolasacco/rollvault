@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { signIn } from "next-auth/react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
@@ -23,16 +23,67 @@ function parseEmailVerificationRequiredError(error: string): number | null {
 
 type Step = "credentials" | "emailVerification" | "mfa";
 
+/**
+ * Status messages carried in the query string (post-registration, email
+ * change outcomes) are read through useSearchParams rather than parsed from
+ * window.location inside an effect. The old approach set state synchronously
+ * on mount, which triggers a cascading render.
+ */
+function initialNotice(params: URLSearchParams): {
+  message: string;
+  error: string;
+} {
+  const emailChange = params.get("emailChange");
+
+  if (params.get("registered") === "1") {
+    return { message: "Account created. Log in to verify your email.", error: "" };
+  }
+  if (emailChange === "success") {
+    return {
+      message: "Email updated. Log in with your new email or your username.",
+      error: "",
+    };
+  }
+  if (emailChange === "expired") {
+    return {
+      message: "",
+      error: "That confirmation link expired. Request the change again.",
+    };
+  }
+  if (emailChange === "taken") {
+    return { message: "", error: "That email is no longer available." };
+  }
+  if (emailChange === "invalid") {
+    return { message: "", error: "Invalid email confirmation link." };
+  }
+  return { message: "", error: "" };
+}
+
 export default function LoginPage() {
+  // useSearchParams opts the subtree into client-side rendering, so Next
+  // requires a Suspense boundary above it.
+  return (
+    <Suspense fallback={null}>
+      <LoginForm />
+    </Suspense>
+  );
+}
+
+function LoginForm() {
   const router = useRouter();
-  const [identifier, setIdentifier] = useState("");
+  const searchParams = useSearchParams();
+  const notice = initialNotice(new URLSearchParams(searchParams.toString()));
+
+  const [identifier, setIdentifier] = useState(
+    () => searchParams.get("identifier") ?? ""
+  );
   const [password, setPassword] = useState("");
   const [emailCode, setEmailCode] = useState("");
   const [totpCode, setTotpCode] = useState("");
   const [step, setStep] = useState<Step>("credentials");
   const [cooldown, setCooldown] = useState(0);
-  const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const [error, setError] = useState(notice.error);
+  const [message, setMessage] = useState(notice.message);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -41,24 +92,6 @@ export default function LoginPage() {
     return () => clearTimeout(timeout);
   }, [cooldown]);
 
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const initialIdentifier = params.get("identifier");
-    if (initialIdentifier) setIdentifier(initialIdentifier);
-
-    const emailChange = params.get("emailChange");
-    if (params.get("registered") === "1") {
-      setMessage("Account created. Log in to verify your email.");
-    } else if (emailChange === "success") {
-      setMessage("Email updated. Log in with your new email or your username.");
-    } else if (emailChange === "expired") {
-      setError("That confirmation link expired. Request the change again.");
-    } else if (emailChange === "taken") {
-      setError("That email is no longer available.");
-    } else if (emailChange === "invalid") {
-      setError("Invalid email confirmation link.");
-    }
-  }, []);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();

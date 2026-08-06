@@ -58,7 +58,6 @@ export default function RootLayout({
             during SSR, so if the bundle fails or scripting is off, content
             would otherwise stay at opacity 0 forever. */}
         <noscript>
-          {/* eslint-disable-next-line react/no-danger */}
           <style
             dangerouslySetInnerHTML={{
               __html:

@@ -30,7 +30,6 @@ export function RollEditor({
   initialRoll,
   initialPhotos,
   archives,
-  username,
   publicPath,
   uploadLockMessage,
   isPinned: initialPinned,
@@ -38,7 +37,6 @@ export function RollEditor({
   initialRoll: RollSettings;
   initialPhotos: EditorPhoto[];
   archives: ArchiveOption[];
-  username: string;
   publicPath: string;
   uploadLockMessage: string | null;
   isPinned: boolean;
@@ -67,9 +65,10 @@ export function RollEditor({
       });
 
       if (!res.ok) {
-        // The pin endpoint answers with a plain-text reason (e.g. the
-        // three-pin limit), which is worth showing verbatim.
-        throw new Error((await res.text()) || "Couldn't update the pin.");
+        // The endpoint explains refusals precisely (the three-pin limit, an
+        // unlisted roll), so surface its reason rather than a generic one.
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Couldn't update the pin.");
       }
 
       setPinned(next);

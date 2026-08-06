@@ -42,7 +42,11 @@ export function FilmStrip({
    * collapsed the frames entirely. Measuring the scroller sidesteps both:
    * height is a definite pixel value, so aspect-ratio can resolve width.
    */
-  const [frameHeight, setFrameHeight] = React.useState<number | null>(null);
+  const [stage, setStage] = React.useState<{
+    height: number;
+    width: number;
+    maxWidth: number;
+  } | null>(null);
 
   React.useEffect(() => {
     const scroller = scrollerRef.current;
@@ -54,7 +58,11 @@ export function FilmStrip({
 
     const measure = () => {
       const available = scroller.clientHeight - CHROME;
-      setFrameHeight(Math.max(180, Math.min(available, 720)));
+      setStage({
+        height: Math.max(180, Math.min(available, 720)),
+        width: scroller.clientWidth,
+        maxWidth: scroller.clientWidth * 0.88,
+      });
     };
 
     measure();
@@ -62,6 +70,29 @@ export function FilmStrip({
     observer.observe(scroller);
     return () => observer.disconnect();
   }, []);
+
+  /**
+   * Both dimensions are derived from the aspect ratio.
+   *
+   * Setting a height and capping width with max-width let the cap win on
+   * narrow screens, producing a near-square box that object-cover then
+   * cropped — a 3:2 frame lost its edges on mobile. Deriving width from
+   * height and then re-deriving height when the width cap binds keeps the
+   * frame exactly its own shape at every viewport.
+   */
+  const frameBox = React.useCallback(
+    (ratio: number) => {
+      if (!stage) return undefined;
+      let width = stage.height * ratio;
+      let height = stage.height;
+      if (width > stage.maxWidth) {
+        width = stage.maxWidth;
+        height = width / ratio;
+      }
+      return { width, height };
+    },
+    [stage]
+  );
 
   /** Centre a frame in the viewport. */
   const scrollToIndex = React.useCallback((index: number) => {
@@ -102,9 +133,23 @@ export function FilmStrip({
     });
   }, [onActiveIndexChange]);
 
+  // Re-scan once the stage has been measured. Running only on mount scanned
+  // zero-width frames and reported the wrong active index.
   React.useEffect(() => {
-    handleScroll();
-  }, [handleScroll]);
+    if (stage) handleScroll();
+  }, [stage, handleScroll]);
+
+  /**
+   * Spacers are half the leading/trailing frame's own width, so the first and
+   * last frames can actually reach the centre of the viewport. A fixed clamp()
+   * couldn't track the measured frame width, which left frame 01 off-centre
+   * and the position indicator reporting the wrong frame on load.
+   */
+  const edgeSpacer = (photo: GalleryPhoto | undefined) => {
+    if (!stage || !photo) return undefined;
+    const box = frameBox(aspectOf(photo));
+    return Math.max(0, (stage.width - (box?.width ?? 0)) / 2);
+  };
 
   /**
    * Translate vertical wheel movement to horizontal scroll.
@@ -175,7 +220,11 @@ export function FilmStrip({
         )}
       >
         {/* Spacers let the first and last frames reach the centre. */}
-        <div className="w-[calc(50vw-clamp(140px,32vw,420px))] shrink-0" aria-hidden />
+        <div
+          className="shrink-0"
+          style={{ width: edgeSpacer(photos[0]) }}
+          aria-hidden
+        />
 
         {photos.map((photo, i) => {
           const ratio = aspectOf(photo);
@@ -200,12 +249,7 @@ export function FilmStrip({
                 whileHover={{ scale: 1.012 }}
                 whileTap={{ scale: 0.995 }}
                 aria-label={`Open frame ${i + 1}${photo.caption ? `: ${photo.caption}` : ""} full screen`}
-                style={{
-                  aspectRatio: String(ratio),
-                  height: frameHeight ?? undefined,
-                  // Keep very wide panoramas from monopolising the viewport.
-                  maxWidth: "88vw",
-                }}
+                style={frameBox(ratio)}
                 // No manual hiding while the lightbox is open: when two
                 // elements share a layoutId, Framer Motion nominates the newest
                 // as lead and drives the other to opacity 0 itself. An explicit
@@ -230,7 +274,10 @@ export function FilmStrip({
                 />
               </motion.button>
 
-              <div className="mt-3 h-8 w-full shrink-0 px-1">
+              <div
+                className="mt-3 h-8 shrink-0 px-1"
+                style={{ width: frameBox(ratio)?.width }}
+              >
                 {photo.caption && (
                   <p className="line-clamp-2 text-center font-serif text-xs italic text-text-subtle sm:text-sm">
                     {photo.caption}
@@ -241,7 +288,11 @@ export function FilmStrip({
           );
         })}
 
-        <div className="w-[calc(50vw-clamp(140px,32vw,420px))] shrink-0" aria-hidden />
+        <div
+          className="shrink-0"
+          style={{ width: edgeSpacer(photos[photos.length - 1]) }}
+          aria-hidden
+        />
       </div>
 
       {/* Position indicator. A progress line rather than dots, because a

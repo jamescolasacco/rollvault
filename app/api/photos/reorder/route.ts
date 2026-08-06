@@ -3,6 +3,9 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
+/** One row of the reorder payload, validated below before use. */
+type ReorderUpdate = { id: string; orderIndex: number };
+
 export async function PATCH(req: Request) {
     try {
         const session = await getServerSession(authOptions);
@@ -21,7 +24,7 @@ export async function PATCH(req: Request) {
 
         if (
             updates.some(
-                (update: any) =>
+                (update: ReorderUpdate) =>
                     !update ||
                     typeof update.id !== "string" ||
                     !Number.isInteger(update.orderIndex) ||
@@ -31,7 +34,7 @@ export async function PATCH(req: Request) {
             return NextResponse.json({ error: "Invalid reorder data." }, { status: 400 });
         }
 
-        const ids = updates.map((update: any) => update.id);
+        const ids = updates.map((update: ReorderUpdate) => update.id);
         const uniqueIds = [...new Set(ids)];
         if (uniqueIds.length !== ids.length) {
             return NextResponse.json({ error: "Duplicate photo IDs are not allowed." }, { status: 400 });
@@ -50,7 +53,7 @@ export async function PATCH(req: Request) {
         }
 
         await prisma.$transaction(
-            updates.map((update: any) =>
+            updates.map((update: ReorderUpdate) =>
                 prisma.photo.update({
                     where: { id: update.id },
                     data: { orderIndex: update.orderIndex },

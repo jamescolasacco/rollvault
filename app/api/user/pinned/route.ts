@@ -3,6 +3,9 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
+/** One row of the pin payload, validated below before use. */
+type PinUpdate = { id: string; pinOrder: number | null };
+
 export async function PUT(req: Request) {
     try {
         const session = await getServerSession(authOptions);
@@ -23,7 +26,7 @@ export async function PUT(req: Request) {
 
         if (
             updates.some(
-                (update: any) =>
+                (update: PinUpdate) =>
                     !update ||
                     typeof update.id !== "string" ||
                     !(
@@ -36,14 +39,14 @@ export async function PUT(req: Request) {
         }
 
         const pinnedValues = updates
-            .map((update: any) => update.pinOrder)
+            .map((update: PinUpdate) => update.pinOrder)
             .filter((value: number | null) => value !== null) as number[];
         const uniquePinnedValues = new Set(pinnedValues);
         if (uniquePinnedValues.size !== pinnedValues.length) {
             return new NextResponse("Invalid pin order", { status: 400 });
         }
 
-        const ids = updates.map((update: any) => update.id);
+        const ids = updates.map((update: PinUpdate) => update.id);
         const uniqueIds = [...new Set(ids)];
         if (uniqueIds.length !== ids.length) {
             return new NextResponse("Invalid payload", { status: 400 });

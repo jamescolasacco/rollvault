@@ -94,7 +94,6 @@ export default async function RollEditorPage({
       }}
       initialPhotos={roll.photos}
       archives={archives}
-      username={roll.user.username}
       publicPath={`${APP_URL}/u/${roll.user.username}/${roll.slug || roll.id}`}
       uploadLockMessage={buildUploadVerificationMessage({
         emailVerified: roll.user.emailVerified,

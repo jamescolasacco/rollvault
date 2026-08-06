@@ -7,7 +7,6 @@ import { redirect } from "next/navigation";
 
 export async function createRoll(formData: FormData) {
     const session = await getServerSession(authOptions);
-    // @ts-ignore
     if (!session?.user?.id) throw new Error("Unauthorized");
 
     const title = formData.get("title") as string;
@@ -25,7 +24,6 @@ export async function createRoll(formData: FormData) {
             title,
             slug,
             description,
-            // @ts-ignore
             userId: session.user.id,
         },
     });
