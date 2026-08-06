@@ -1,48 +1,298 @@
 @import "tailwindcss";
 
+/* ==========================================================================
+   RollVault design tokens
+   --------------------------------------------------------------------------
+   Two surface families, one scale:
+
+     WORKSHOP  (default)  – landing, auth, vault, editor.
+                            Full darkroom character: grain, safelight red,
+                            sprockets, mono-caps labels.
+
+     GALLERY   ([data-surface="gallery"])
+                          – /u/*, roll viewer, lightbox, archive pages.
+                            Photos are the content. Neutral ground, no grain,
+                            no accent hue in the chrome, nothing tinting or
+                            dimming an image.
+
+   Anything that renders a photograph belongs to GALLERY. The rule is
+   mechanical on purpose: it is what stops decoration from creeping back
+   over the work.
+   ========================================================================== */
+
 :root {
-  --background: #09090b;
-  --foreground: #fafafa;
-  --accent: #dc2626;
-  --card: #18181b;
-  --border: #27272a;
+  /* --- Ink: neutral ramp, very slightly cool -------------------------- */
+  --ink-1000: #050506;
+  --ink-950: #08080a;
+  --ink-900: #0c0c0f;
+  --ink-850: #121216;
+  --ink-800: #17171c;
+  --ink-750: #1c1c22;
+  --ink-700: #232329;
+  --ink-600: #2e2e36;
+  --ink-500: #3d3d47;
+  --ink-400: #565661;
+  --ink-300: #7b7b87;
+  --ink-200: #a4a4af;
+  --ink-100: #cfcfd6;
+  --ink-50: #ededf0;
+  --ink-0: #fafafc;
+
+  /* --- Safelight: the darkroom red ----------------------------------- */
+  --safelight-300: #fca5a5;
+  --safelight-400: #ef4444;
+  --safelight-500: #dc2626;
+  --safelight-600: #b91c1c;
+  --safelight-700: #991b1b;
+
+  /* --- Pin / highlight ------------------------------------------------ */
+  --pin-300: #fcd34d;
+  --pin-400: #fbbf24;
+  --pin-500: #f59e0b;
+
+  /* --- Status --------------------------------------------------------- */
+  --positive-400: #4ade80;
+  --positive-500: #22c55e;
+  --caution-400: #fbbf24;
+  --caution-500: #f59e0b;
+  --critical-400: #f87171;
+  --critical-500: #ef4444;
+
+  /* ====================================================================
+     Semantic tokens — WORKSHOP defaults
+     ==================================================================== */
+
+  /* Surfaces */
+  --surface: var(--ink-900);
+  --surface-sunken: var(--ink-1000);
+  --surface-raised: var(--ink-850);
+  --surface-overlay: var(--ink-800);
+  --surface-inset: var(--ink-950);
+  --surface-hover: #ffffff0a;
+  --surface-active: #ffffff14;
+
+  /* Lines */
+  --line: #ffffff14;
+  --line-strong: #ffffff24;
+  --line-faint: #ffffff0a;
+
+  /* Text */
+  --text: var(--ink-50);
+  --text-muted: var(--ink-200);
+  --text-subtle: var(--ink-300);
+  --text-faint: var(--ink-400);
+  --text-inverse: var(--ink-950);
+
+  /* Accent — safelight red. Workshop only. */
+  --accent: var(--safelight-500);
+  --accent-hover: var(--safelight-400);
+  --accent-active: var(--safelight-600);
+  --accent-fg: #ffffff;
+  --accent-soft: #dc26261f;
+  --accent-line: #dc262647;
+
+  /* Focus ring — always visible, never removed */
+  --focus: #7dd3fc;
+  --focus-offset: var(--surface);
+
+  /* Status semantic */
+  --positive: var(--positive-500);
+  --positive-soft: #22c55e1f;
+  --caution: var(--caution-500);
+  --caution-soft: #f59e0b1f;
+  --critical: var(--critical-500);
+  --critical-soft: #ef44441f;
+
+  /* Grain — the darkroom texture. Zero on gallery surfaces. */
+  --grain-opacity: 0.035;
+
+  /* ====================================================================
+     Motion
+     Durations are deliberately short. "Smooth" is not "slow" — the most
+     common cause of an interface feeling sluggish is animation that
+     outlasts the user's intent.
+     ==================================================================== */
+  --dur-instant: 80ms;
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+  --dur-slow: 380ms;
+  --dur-slower: 620ms;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-out-soft: cubic-bezier(0.33, 1, 0.68, 1);
+
+  /* ---- Radii ---- */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --radius-2xl: 28px;
+
+  /* ---- Elevation ----
+     Dark UI needs a light top edge to read as raised; shadow alone reads
+     as a hole rather than a surface. */
+  --elev-1: 0 1px 2px rgb(0 0 0 / 0.4), inset 0 1px 0 0 #ffffff0a;
+  --elev-2: 0 4px 12px -2px rgb(0 0 0 / 0.5), inset 0 1px 0 0 #ffffff0d;
+  --elev-3: 0 12px 32px -8px rgb(0 0 0 / 0.6), inset 0 1px 0 0 #ffffff0f;
+  --elev-4: 0 24px 64px -12px rgb(0 0 0 / 0.7), inset 0 1px 0 0 #ffffff12;
+  --elev-glow: 0 0 0 1px var(--accent-line), 0 8px 24px -6px #dc262640;
+}
+
+/* ==========================================================================
+   GALLERY surface family
+   Photographs are the content. The chrome gets out of the way:
+   no accent hue, no grain, nothing that tints or dims an image.
+   ========================================================================== */
+[data-surface="gallery"] {
+  --surface: #0a0a0b;
+  --surface-sunken: #060607;
+  --surface-raised: #101012;
+  --surface-overlay: #141417;
+  --surface-inset: #060607;
+
+  --line: #ffffff0f;
+  --line-strong: #ffffff1f;
+  --line-faint: #ffffff08;
+
+  --text: #ededef;
+  --text-muted: #9e9ea8;
+  --text-subtle: #74747e;
+  --text-faint: #55555d;
+
+  /* Accent collapses to neutral: no red competing with the photographs. */
+  --accent: var(--ink-50);
+  --accent-hover: #ffffff;
+  --accent-active: var(--ink-100);
+  --accent-fg: var(--ink-950);
+  --accent-soft: #ffffff12;
+  --accent-line: #ffffff24;
+
+  --grain-opacity: 0;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-overlay: var(--surface-overlay);
+  --color-surface-inset: var(--surface-inset);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-active: var(--surface-active);
+
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-line-faint: var(--line-faint);
+
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+  --color-text-subtle: var(--text-subtle);
+  --color-text-faint: var(--text-faint);
+  --color-text-inverse: var(--text-inverse);
+
   --color-accent: var(--accent);
-  --color-card: var(--card);
-  --color-border: var(--border);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-active: var(--accent-active);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-line: var(--accent-line);
+
+  --color-focus: var(--focus);
+
+  --color-positive: var(--positive);
+  --color-positive-soft: var(--positive-soft);
+  --color-caution: var(--caution);
+  --color-caution-soft: var(--caution-soft);
+  --color-critical: var(--critical);
+  --color-critical-soft: var(--critical-soft);
+
+  --color-pin: var(--pin-400);
+  --color-pin-soft: #fbbf241f;
+
+  /* Legacy aliases — kept so any straggler class keeps rendering sanely
+     while surfaces are migrated. Prefer the semantic names above. */
+  --color-background: var(--surface);
+  --color-foreground: var(--text);
+  --color-card: var(--surface-raised);
+  --color-border: var(--line);
+
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --font-serif: var(--font-serif);
+
+  --radius-xs: var(--radius-xs);
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
+  --radius-2xl: var(--radius-2xl);
+
+  --shadow-elev-1: var(--elev-1);
+  --shadow-elev-2: var(--elev-2);
+  --shadow-elev-3: var(--elev-3);
+  --shadow-elev-4: var(--elev-4);
+
+  --ease-out-expo: var(--ease-out);
+  --ease-soft: var(--ease-out-soft);
+}
+
+/* ==========================================================================
+   Base
+   ========================================================================== */
+
+* {
+  border-color: var(--line);
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans), sans-serif;
-  letter-spacing: -0.02em;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -0.011em;
+  font-synthesis-weight: none;
+  text-rendering: optimizeLegibility;
 }
 
-/* Base film grain overlay */
+::selection {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+/* One focus treatment for the whole app. The previous Button set
+   `focus-visible:ring-2` with no ring colour, so keyboard focus was
+   effectively invisible. */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
+/* ==========================================================================
+   Film grain — WORKSHOP only.
+   Driven by --grain-opacity, which gallery surfaces set to 0, so a single
+   fixed element serves both families without a conditional render.
+   ========================================================================== */
 .film-grain {
   position: fixed;
-  top: 0;
-  left: 0;
-  height: 100vh;
-  width: 100vw;
+  inset: 0;
   pointer-events: none;
   z-index: 9999;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
-  opacity: 0.04;
+  opacity: var(--grain-opacity);
+  transition: opacity var(--dur-slow) var(--ease-out);
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-/* Custom scrollbar to look minimal */
+/* ==========================================================================
+   Scrollbars
+   ========================================================================== */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
 }
 
 ::-webkit-scrollbar-track {
@@ -50,10 +300,169 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--border);
-  border-radius: 4px;
+  background: var(--line-strong);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #3f3f46;
+  background: var(--ink-500);
+  background-clip: content-box;
+}
+
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+/* ==========================================================================
+   Utilities
+   ========================================================================== */
+
+/* The mono-caps micro-label used throughout the workshop. */
+.label-mono {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.6875rem;
+  line-height: 1;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+.text-pretty {
+  text-wrap: pretty;
+}
+
+/* Horizontal scroll surfaces (filmstrips) — keeps momentum on iOS while
+   preventing the browser's back-swipe from hijacking a lateral drag. */
+.strip-scroll {
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+}
+
+/* Skeletons */
+@keyframes rv-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface-raised);
+  border-radius: var(--radius-md);
+}
+
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background-image: linear-gradient(
+    90deg,
+    transparent,
+    #ffffff0a,
+    transparent
+  );
+  animation: rv-shimmer 1.6s infinite;
+}
+
+/* ==========================================================================
+   Radix popper surfaces (tooltip, select, dropdown, popover)
+   Framer Motion is a poor fit here — Radix controls mount/unmount for these
+   and drives them off data-state, so CSS keyed to that attribute is both
+   simpler and correct on exit.
+   ========================================================================== */
+@keyframes rv-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes rv-pop-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+.rv-popper[data-state="open"],
+.rv-popper[data-state="delayed-open"] {
+  animation: rv-pop-in var(--dur-fast) var(--ease-out);
+}
+
+.rv-popper[data-state="closed"] {
+  animation: rv-pop-out var(--dur-instant) var(--ease-out);
+}
+
+/* ==========================================================================
+   View Transitions
+   Scoped to route-level morphs only. In-page motion is Framer Motion's job;
+   letting both animate the same event reads as jitter.
+   ========================================================================== */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--dur-base);
+  animation-timing-function: var(--ease-out);
+}
+
+::view-transition-old(root) {
+  animation-name: rv-vt-out;
+}
+
+::view-transition-new(root) {
+  animation-name: rv-vt-in;
+}
+
+@keyframes rv-vt-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes rv-vt-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ==========================================================================
+   Reduced motion
+   Honoured globally rather than per-component, so a new animation cannot
+   be added later that quietly ignores the preference.
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
+  }
+
+  .skeleton::after {
+    display: none;
+  }
 }
