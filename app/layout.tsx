@@ -52,6 +52,21 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
+      <head>
+        {/* Entrance animations are an enhancement, never a precondition for
+            seeing the page. Framer Motion emits `initial` as inline style
+            during SSR, so if the bundle fails or scripting is off, content
+            would otherwise stay at opacity 0 forever. */}
+        <noscript>
+          {/* eslint-disable-next-line react/no-danger */}
+          <style
+            dangerouslySetInnerHTML={{
+              __html:
+                "[data-reveal]{opacity:1!important;transform:none!important}",
+            }}
+          />
+        </noscript>
+      </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} ${sourceSerif.variable} min-h-dvh bg-surface text-text antialiased`}
       >

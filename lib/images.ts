@@ -161,15 +161,5 @@ export function validateUploadFile(file: File): string | null {
   return null;
 }
 
-/**
- * Pick the best available source for a given role, degrading gracefully for
- * legacy rows uploaded before derivatives existed.
- */
-export function imageSrc(
-  photo: { url: string; displayUrl?: string | null; thumbUrl?: string | null },
-  role: "thumb" | "display" | "full"
-) {
-  if (role === "thumb") return photo.thumbUrl || photo.displayUrl || photo.url;
-  if (role === "display") return photo.displayUrl || photo.url;
-  return photo.url;
-}
+// Re-exported so server code has one import site for both.
+export { imageSrc, type ImageSource } from "./imageUrl";

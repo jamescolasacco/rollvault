@@ -284,6 +284,18 @@ body {
   z-index: 9999;
   opacity: var(--grain-opacity);
   transition: opacity var(--dur-slow) var(--ease-out);
+}
+
+/* The grain element lives in the root layout, as a sibling of the page tree,
+   so it can never inherit --grain-opacity from a [data-surface="gallery"]
+   container nested inside that tree. :has() lets the body react to what the
+   page below it declared, which keeps grain off every photo surface without
+   duplicating the element into each workshop layout. */
+body:has([data-surface="gallery"]) .film-grain {
+  opacity: 0;
+}
+
+.film-grain {
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
@@ -348,6 +360,22 @@ body {
   overscroll-behavior-x: contain;
   -webkit-overflow-scrolling: touch;
   scroll-behavior: smooth;
+}
+
+/* Sprocket edge.
+   The previous roll cards each emitted two inline <svg> elements carrying
+   their own feTurbulence filter, pattern and mask with per-roll ids — forty
+   SVG filters on a twenty-roll profile, all rasterised separately. This is
+   one shared background image, decoded once, tiled by the compositor.
+
+   Holes are drawn as dark shapes rather than punched with a mask: masking
+   made them transparent, which revealed the identically-coloured film base
+   behind and left the edge invisible. */
+.sprocket-edge {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='19' height='14'%3E%3Crect x='4.5' y='4' width='10' height='6.5' rx='2' fill='%23050506'/%3E%3C/svg%3E");
+  background-repeat: repeat-x;
+  background-size: 19px 100%;
+  background-position: center;
 }
 
 /* Skeletons */
