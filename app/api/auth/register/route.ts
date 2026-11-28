@@ -19,7 +19,7 @@ export async function POST(req: Request) {
 
         await pruneExpiredUnverifiedAccounts();
 
-        if (!email || !password || !username) {
+        if (typeof email !== "string" || typeof username !== "string" || typeof password !== "string") {
             return NextResponse.json({ message: "Missing fields" }, { status: 400 });
         }
 
@@ -77,8 +77,8 @@ export async function POST(req: Request) {
 
         const responsePayload: Record<string, unknown> = {
             message: deliveryWarnings.length
-                ? "User created, but verification delivery had issues. Use resend in your profile."
-                : "User created. Verify your email before uploading images.",
+                ? "Account created. Sign in to request another verification code."
+                : "Account created. Verify your email within 24 hours to open your vault.",
             user: {
                 id: user.id,
                 email: user.email,

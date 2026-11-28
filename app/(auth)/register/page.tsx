@@ -8,7 +8,7 @@ import { Field, Input } from "@/components/ui/Field";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { AuthShell, AuthNotice } from "../AuthShell";
 
-const USERNAME_PATTERN = /^[a-zA-Z0-9._]{3,15}$/;
+import { validateUsername } from "@/lib/account";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -21,10 +21,7 @@ export default function RegisterPage() {
 
   // Validated as you type so problems surface next to the field that caused
   // them, rather than only after a round-trip.
-  const usernameError =
-    username && !USERNAME_PATTERN.test(username)
-      ? "3–15 characters: letters, numbers, dots and underscores only."
-      : undefined;
+  const usernameError = username ? validateUsername(username) ?? undefined : undefined;
 
   const passwordError =
     confirmPassword && password !== confirmPassword
@@ -49,7 +46,7 @@ export default function RegisterPage() {
       if (!res.ok) throw new Error(data.message || "Registration failed.");
 
       router.push(
-        `/login?${new URLSearchParams({ registered: "1", identifier: email.trim() })}`
+        `/login?${new URLSearchParams({ registered: "1", identifier: username.trim() })}`
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Registration failed.");
@@ -60,7 +57,6 @@ export default function RegisterPage() {
   return (
     <AuthShell
       title="Create your vault"
-      subtitle="Free, and yours to fill"
       footer={
         <>
           Already have an account?{" "}
@@ -92,7 +88,7 @@ export default function RegisterPage() {
 
         <Field
           label="Username"
-          hint="This becomes your public address: rollvault.io/u/you"
+          hint="3–15 characters. Start and end with a letter or number."
           error={usernameError}
         >
           {(props) => (
@@ -109,7 +105,7 @@ export default function RegisterPage() {
           )}
         </Field>
 
-        <Field label="Password">
+        <Field label="Password" hint="Use at least 8 characters.">
           {(props) => (
             <PasswordInput
               {...props}
@@ -147,7 +143,7 @@ export default function RegisterPage() {
         </Button>
 
         <p className="text-center text-xs text-text-faint">
-          You&apos;ll verify your email before uploading frames.
+          Verify your email within 24 hours to open your vault. After that, unverified accounts expire.
         </p>
       </form>
     </AuthShell>

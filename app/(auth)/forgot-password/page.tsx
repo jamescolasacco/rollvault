@@ -57,7 +57,6 @@ export default function ForgotPasswordPage() {
       <form onSubmit={handleSubmit} className="space-y-4">
         <Field
           label="Email or username"
-          hint="If an account matches, a reset link is on its way."
         >
           {(props) => (
             <Input

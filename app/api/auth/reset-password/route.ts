@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { validatePassword } from "@/lib/account";
@@ -34,6 +35,11 @@ export async function POST(req: Request) {
     const now = new Date();
 
     await prisma.$transaction([
+      prisma.passwordResetToken.update({
+        where: { id: resetRecord.id, usedAt: null, expiresAt: { gt: now } },
+        data: { usedAt: now },
+      }),
+      prisma.emailChangeToken.deleteMany({ where: { userId: resetRecord.userId, usedAt: null } }),
       prisma.user.update({
         where: { id: resetRecord.userId },
         data: {
@@ -50,6 +56,9 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ message: "Password updated successfully." });
   } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
+      return NextResponse.json({ message: "This reset link is invalid or has expired." }, { status: 400 });
+    }
     console.error("Reset password error", error);
     return NextResponse.json({ message: "Unable to reset password." }, { status: 500 });
   }

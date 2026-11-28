@@ -40,12 +40,11 @@ export function ArchiveEditor({
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
-  React.useEffect(() => {
-    if (open) {
-      setDraft(archive);
-      setError(null);
-    }
-  }, [open, archive]);
+  const editArchive = () => {
+    setDraft(archive);
+    setError(null);
+    setOpen(true);
+  };
 
   const save = async () => {
     if (!draft.title.trim()) {
@@ -140,7 +139,7 @@ export function ArchiveEditor({
 
           <div className="flex shrink-0 items-center gap-1">
             <ShareButton url={publicPath} iconOnly label="Share archive" />
-            <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>
+            <Button variant="secondary" size="sm" onClick={editArchive}>
               <Settings2 className="h-3.5 w-3.5" />
               Details
             </Button>

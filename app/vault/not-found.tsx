@@ -1,6 +1,5 @@
-import Link from "next/link";
 import { SearchX } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { ButtonLink } from "@/components/ui/Button";
 
 export default function VaultNotFound() {
   return (
@@ -14,11 +13,9 @@ export default function VaultNotFound() {
           That roll or archive doesn&apos;t exist, or it isn&apos;t yours.
         </p>
       </div>
-      <Link href="/vault">
-        <Button variant="secondary" size="sm">
-          Back to your vault
-        </Button>
-      </Link>
+      <ButtonLink href="/vault" variant="secondary" size="sm">
+        Back to your vault
+      </ButtonLink>
     </div>
   );
 }

@@ -8,6 +8,7 @@ import {
   generatePasswordResetToken,
   hashSecret,
   PASSWORD_RESET_TTL_MINUTES,
+  VERIFICATION_CODE_COOLDOWN_SECONDS,
 } from "@/lib/accountSecurity";
 import { sendPasswordResetEmail } from "@/lib/notificationDelivery";
 
@@ -39,39 +40,31 @@ export async function POST(req: Request) {
       select: { id: true, email: true },
     });
 
-    let resetToken: string | null = null;
-    let resetLink: string | null = null;
     if (user) {
-      const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MINUTES * 60 * 1000);
-      resetToken = generatePasswordResetToken();
-      const origin = process.env.APP_BASE_URL || process.env.NEXTAUTH_URL || new URL(req.url).origin;
-      resetLink = `${origin}/reset-password?token=${encodeURIComponent(resetToken)}`;
-
-      await prisma.$transaction([
-        prisma.passwordResetToken.deleteMany({
-          where: {
-            userId: user.id,
-            usedAt: null,
-          },
-        }),
-        prisma.passwordResetToken.create({
-          data: {
-            userId: user.id,
-            tokenHash: hashSecret(resetToken),
-            expiresAt,
-          },
-        }),
-      ]);
-
-      if (resetLink) {
-        try {
-          await sendPasswordResetEmail({ toEmail: user.email, resetLink });
-        } catch (deliveryError) {
-          console.error("Password reset email delivery failed:", deliveryError);
-        }
+      const token = generatePasswordResetToken();
+      const issued = await prisma.$transaction(async (tx) => {
+        const current = await tx.user.findUnique({ where: { id: user.id }, select: { email: true } });
+        if (current?.email !== user.email) return false;
+        const recent = await tx.passwordResetToken.findFirst({
+          where: { userId: user.id, createdAt: { gt: new Date(Date.now() - VERIFICATION_CODE_COOLDOWN_SECONDS * 1000) } },
+          select: { id: true },
+        });
+        if (recent) return false;
+        await tx.passwordResetToken.deleteMany({ where: { userId: user.id, usedAt: null } });
+        await tx.passwordResetToken.create({ data: {
+          userId: user.id,
+          tokenHash: hashSecret(token),
+          expiresAt: new Date(Date.now() + PASSWORD_RESET_TTL_MINUTES * 60 * 1000),
+        } });
+        return true;
+      });
+      if (issued) {
+        const url = new URL("/reset-password", process.env.APP_BASE_URL || process.env.NEXTAUTH_URL);
+        url.searchParams.set("token", token);
+        await sendPasswordResetEmail({ toEmail: user.email, resetLink: url.href })
+          .catch((error) => console.error("Password reset delivery failed:", error));
       }
     }
-
     return NextResponse.json({ message: GENERIC_RESPONSE });
   } catch (error) {
     console.error("Forgot password error", error);

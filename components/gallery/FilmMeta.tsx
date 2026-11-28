@@ -55,9 +55,7 @@ export function FilmMeta({
               ·
             </span>
           )}
-          {showLabels && (
-            <dt className="text-text-faint/60">{entry.label}</dt>
-          )}
+          <dt className={showLabels ? "text-text-faint" : "sr-only"}>{entry.label}</dt>
           <dd className="text-text-subtle">{entry.value}</dd>
         </div>
       ))}

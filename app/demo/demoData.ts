@@ -14,9 +14,11 @@ import type { GalleryPhoto } from "@/components/gallery/types";
  */
 
 const CAPTIONS: Record<number, string> = {
-  1: "Last light over the field.",
-  3: "Overcast, pushed one stop.",
-  5: "The walk back.",
+  1: "Wildflowers silhouetted against a peach sky.",
+  2: "A white lighthouse above the trees.",
+  3: "Late sun on an open field.",
+  4: "Railway platforms beneath the city skyline.",
+  5: "A suspension bridge across the water.",
 };
 
 export const DEMO_FRAMES: GalleryPhoto[] = [1, 2, 3, 4, 5].map((n) => ({
@@ -31,8 +33,8 @@ export const DEMO_FRAMES: GalleryPhoto[] = [1, 2, 3, 4, 5].map((n) => ({
 }));
 
 export const DEMO_ROLL = {
-  title: "Golden Hour, Nantucket",
-  description: "Five frames from a week of very good light.",
+  title: "Coast to city",
+  description: "Five frames, from the last light in a field to the river crossing.",
   filmStock: "Kodak Portra 400",
   camera: "Canon AE-1",
   lens: "50mm f/1.4",

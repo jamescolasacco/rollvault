@@ -1,16 +1,13 @@
 import type { NextConfig } from "next";
 
-/**
- * View Transitions are experimental in Next 16. They're isolated to this one
- * flag deliberately: if they misbehave on the deployed instance, flipping
- * this to `false` reverts route transitions to instant navigation without
- * touching any component. In-page motion is Framer Motion's and is unaffected.
- */
-const ENABLE_VIEW_TRANSITIONS = true;
-
 const nextConfig: NextConfig = {
-  experimental: {
-    viewTransition: ENABLE_VIEW_TRANSITIONS,
+  poweredByHeader: false,
+  async headers() {
+    return [{ source: "/:path*", headers: [
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      { key: "X-Frame-Options", value: "SAMEORIGIN" },
+    ] }];
   },
   images: {
     // Uploads are served from the local disk via app/uploads/[filename], so

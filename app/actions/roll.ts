@@ -9,10 +9,11 @@ export async function createRoll(formData: FormData) {
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) throw new Error("Unauthorized");
 
-    const title = formData.get("title") as string;
-    const description = formData.get("description") as string;
-
-    if (!title) throw new Error("Title is required");
+    const rawTitle = formData.get("title");
+    const rawDescription = formData.get("description");
+    const title = typeof rawTitle === "string" ? rawTitle.trim() : "";
+    if (!title || title.length > 120) throw new Error("Enter a title of 1 to 120 characters.");
+    const description = typeof rawDescription === "string" ? rawDescription.trim().slice(0, 600) : null;
 
     // Generate a random 18-char alphanumeric slug (e.g. "ft3ng8gd9se0hh4fr3")
     const slug = Array.from(crypto.getRandomValues(new Uint8Array(18)))

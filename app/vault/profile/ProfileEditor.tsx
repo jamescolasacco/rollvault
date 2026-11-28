@@ -55,7 +55,8 @@ export default function ProfileEditor({
 
   const isFree = user.tier === "FREE";
   const usage = Math.min(user.photoCount / FREE_TIER_LIMIT, 1);
-  const bioDirty = bio !== (user.bio ?? "");
+  const [savedBio, setSavedBio] = React.useState(user.bio ?? "");
+  const bioDirty = bio !== savedBio;
 
   const saveBio = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -67,6 +68,7 @@ export default function ProfileEditor({
         body: JSON.stringify({ bio }),
       });
       if (!res.ok) throw new Error();
+      setSavedBio(bio);
       toast.success("Profile saved");
       router.refresh();
     } catch {

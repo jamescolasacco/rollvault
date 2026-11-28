@@ -105,15 +105,20 @@ function LoginForm() {
       ...(step === "emailVerification" ? { emailCode } : {}),
       ...(step === "mfa" ? { totpCode } : {}),
       redirect: false,
-    });
+    }).catch(() => undefined);
 
-    if (!res?.error) {
+    if (!res) {
+      setError("Could not reach the login service. Try again.");
+      setLoading(false);
+      return;
+    }
+    if (!res.error && res.ok) {
       router.push("/vault");
       router.refresh();
       return;
     }
 
-    const verificationCooldown = parseEmailVerificationRequiredError(res.error);
+    const verificationCooldown = parseEmailVerificationRequiredError(res.error ?? "");
     if (verificationCooldown !== null) {
       setStep("emailVerification");
       setCooldown(verificationCooldown);
@@ -144,9 +149,11 @@ function LoginForm() {
     setError("");
     setMessage("");
 
-    const res = await signIn("credentials", { identifier, password, redirect: false });
+    const res = await signIn("credentials", { identifier, password, redirect: false }).catch(() => undefined);
 
-    if (res?.error) {
+    if (res?.ok && !res.error) {
+      router.replace("/vault");
+    } else if (res?.error) {
       const verificationCooldown = parseEmailVerificationRequiredError(res.error);
       if (verificationCooldown !== null) {
         setCooldown(verificationCooldown);
@@ -160,6 +167,8 @@ function LoginForm() {
         setStep("credentials");
         setCooldown(0);
       }
+    } else {
+      setError("Could not reach the login service. Try again.");
     }
 
     setLoading(false);
@@ -167,7 +176,7 @@ function LoginForm() {
 
   const subtitle =
     step === "credentials"
-      ? "Enter the darkroom"
+      ? undefined
       : step === "emailVerification"
         ? "Verify your email to continue"
         : "Two-factor authentication";
@@ -178,7 +187,7 @@ function LoginForm() {
       subtitle={subtitle}
       footer={
         <>
-          Not in the vault yet?{" "}
+          New to RollVault?{" "}
           <Link
             href="/register"
             className="text-text underline underline-offset-4 transition-colors hover:text-accent"

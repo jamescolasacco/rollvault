@@ -44,7 +44,7 @@ async function getProfile(username: string) {
           title: true,
           description: true,
           rolls: {
-            where: { showOnProfile: true, pinOrder: null },
+            where: { showOnProfile: true, pinOrder: null, archives: { none: { showOnProfile: false } } },
             orderBy: { createdAt: "desc" },
             select: ROLL_CARD_SELECT,
           },
@@ -81,7 +81,7 @@ export async function generateMetadata({
       title: `@${user.username}`,
       description,
       type: "profile",
-      ...(user.avatar && { images: [{ url: user.avatar }] }),
+      ...(user.avatar && !user.avatar.startsWith("data:") && { images: [{ url: user.avatar }] }),
     },
     twitter: {
       card: "summary",
@@ -102,7 +102,7 @@ export default async function PublicProfilePage({
   if (!user) notFound();
 
   const pinnedRolls = await prisma.roll.findMany({
-    where: { userId: user.id, showOnProfile: true, pinOrder: { not: null } },
+    where: { userId: user.id, showOnProfile: true, pinOrder: { not: null }, archives: { none: { showOnProfile: false } } },
     orderBy: { pinOrder: "asc" },
     select: ROLL_CARD_SELECT,
   });

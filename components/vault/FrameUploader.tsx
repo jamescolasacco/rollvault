@@ -46,15 +46,14 @@ export function FrameUploader({
   const [dragging, setDragging] = React.useState(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
 
-  // Object URLs are revoked on unmount; leaking one per file across a long
-  // editing session pins the whole image in memory.
-  React.useEffect(
-    () => () => {
-      queue.forEach((item) => URL.revokeObjectURL(item.previewUrl));
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
-  );
+  const previews = React.useRef(new Set<string>());
+  React.useEffect(() => {
+    const urls = previews.current;
+    return () => {
+      urls.forEach(url => URL.revokeObjectURL(url));
+      urls.clear();
+    };
+  }, []);
 
   const update = React.useCallback(
     (localId: string, patch: Partial<QueueItem>) => {
@@ -69,7 +68,7 @@ export function FrameUploader({
 
   const uploadOne = React.useCallback(
     (item: QueueItem) =>
-      new Promise<void>((resolve) => {
+      new Promise<boolean>((resolve) => {
         const body = new FormData();
         body.append("rollId", rollId);
         body.append("file", item.file);
@@ -93,6 +92,8 @@ export function FrameUploader({
               const data = JSON.parse(xhr.responseText);
               update(item.localId, { status: "done", progress: 100 });
               onUploaded(data.photo);
+              resolve(true);
+              return;
             } catch {
               update(item.localId, {
                 status: "error",
@@ -108,7 +109,7 @@ export function FrameUploader({
             }
             update(item.localId, { status: "error", error: message });
           }
-          resolve();
+          resolve(false);
         });
 
         xhr.addEventListener("error", () => {
@@ -116,7 +117,7 @@ export function FrameUploader({
             status: "error",
             error: "Network error.",
           });
-          resolve();
+          resolve(false);
         });
 
         update(item.localId, { status: "uploading", progress: 0 });
@@ -129,32 +130,31 @@ export function FrameUploader({
   const runQueue = React.useCallback(
     async (items: QueueItem[]) => {
       let cursor = 0;
+      const completed = new Set<string>();
       const workers = Array.from(
         { length: Math.min(CONCURRENCY, items.length) },
         async () => {
           while (cursor < items.length) {
             const item = items[cursor];
             cursor += 1;
-            await uploadOne(item);
+            if (await uploadOne(item)) {
+              completed.add(item.localId);
+              URL.revokeObjectURL(item.previewUrl);
+              previews.current.delete(item.previewUrl);
+            }
           }
         }
       );
 
       await Promise.all(workers);
 
-      const failures = items.filter(
-        (item) =>
-          queueRef.current.find((q) => q.localId === item.localId)?.status ===
-          "error"
-      ).length;
+      setQueue(current => current.filter(item => !completed.has(item.localId)));
+      const failures = items.length - completed.size;
 
       if (failures === 0) {
         toast.success(
           `${items.length} ${items.length === 1 ? "frame" : "frames"} developed`
         );
-        // Clear only once everything landed, so the list doesn't flicker away
-        // mid-upload.
-        setQueue((current) => current.filter((item) => item.status === "error"));
       } else {
         toast.error(
           `${failures} of ${items.length} ${failures === 1 ? "frame" : "frames"} failed`,
@@ -165,11 +165,6 @@ export function FrameUploader({
     [uploadOne]
   );
 
-  // runQueue needs the latest statuses without re-creating on every tick.
-  const queueRef = React.useRef<QueueItem[]>([]);
-  React.useEffect(() => {
-    queueRef.current = queue;
-  }, [queue]);
 
   const accept = React.useCallback(
     (files: File[]) => {
@@ -192,6 +187,7 @@ export function FrameUploader({
         progress: 0,
       }));
 
+      items.forEach(item => previews.current.add(item.previewUrl));
       setQueue((current) => [...current, ...items]);
       void runQueue(items);
     },
@@ -202,15 +198,16 @@ export function FrameUploader({
     const item = queue.find((q) => q.localId === localId);
     if (!item) return;
     update(localId, { status: "queued", progress: 0, error: undefined });
-    void uploadOne({ ...item, status: "queued", progress: 0 });
+    void runQueue([item]);
   };
 
   const dismiss = (localId: string) => {
-    setQueue((current) => {
-      const item = current.find((q) => q.localId === localId);
-      if (item) URL.revokeObjectURL(item.previewUrl);
-      return current.filter((q) => q.localId !== localId);
-    });
+    const item = queue.find(q => q.localId === localId);
+    if (item) {
+      URL.revokeObjectURL(item.previewUrl);
+      previews.current.delete(item.previewUrl);
+    }
+    setQueue(current => current.filter(q => q.localId !== localId));
   };
 
   return (
@@ -243,7 +240,8 @@ export function FrameUploader({
           type="file"
           multiple
           accept="image/*"
-          className="sr-only"
+          className="hidden"
+          aria-label="Choose scans to upload"
           onChange={(event) => {
             accept(Array.from(event.target.files ?? []));
             event.target.value = "";

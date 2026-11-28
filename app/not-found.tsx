@@ -1,10 +1,9 @@
-import Link from "next/link";
 import { Camera } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { ButtonLink } from "@/components/ui/Button";
 
 export default function NotFound() {
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-6 px-6 text-center">
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-6 px-6 text-center">
       <div className="flex h-12 w-12 items-center justify-center rounded-full bg-surface-raised ring-1 ring-line">
         <Camera className="h-5 w-5 text-text-faint" />
       </div>
@@ -16,11 +15,9 @@ export default function NotFound() {
           The page you were looking for isn&apos;t here.
         </p>
       </div>
-      <Link href="/">
-        <Button variant="secondary" size="sm">
-          Back to RollVault
-        </Button>
-      </Link>
-    </div>
+      <ButtonLink href="/" variant="secondary" size="sm">
+        Back to RollVault
+      </ButtonLink>
+    </main>
   );
 }

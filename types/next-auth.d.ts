@@ -10,6 +10,7 @@ declare module "next-auth" {
   }
 
   interface User {
+    credentialVersion?: string;
     emailVerified?: boolean;
     mfaEnabled?: boolean;
   }
@@ -19,6 +20,7 @@ declare module "next-auth/jwt" {
   interface JWT {
     id?: string;
     name?: string | null;
+    credentialVersion?: string;
     emailVerified?: boolean;
     mfaEnabled?: boolean;
   }

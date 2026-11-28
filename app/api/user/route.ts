@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
+import bcrypt from "bcryptjs";
 import { Prisma } from "@prisma/client";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -27,12 +28,13 @@ export async function PATCH(req: Request) {
             return NextResponse.json({ error: "Email verification required." }, { status: 403 });
         }
 
-        const { bio, avatar, email } = await req.json();
+        const { bio, avatar, email, currentPassword } = await req.json();
 
         const currentUser = await prisma.user.findUnique({
             where: { id: session.user.id },
             select: {
                 id: true,
+                password: true,
                 email: true,
                 emailVerified: true,
                 totpEnabled: true,
@@ -44,8 +46,12 @@ export async function PATCH(req: Request) {
         }
 
         const dataToUpdate: Prisma.UserUpdateInput = {};
+        if (bio !== undefined && (typeof bio !== "string" || bio.length > 280)) {
+            return NextResponse.json({ error: "Bio must be at most 280 characters." }, { status: 400 });
+        }
         if (bio !== undefined) dataToUpdate.bio = bio;
-        if (avatar !== undefined) dataToUpdate.avatar = avatar;
+        if (avatar === null) dataToUpdate.avatar = null;
+        else if (avatar !== undefined) return NextResponse.json({ error: "Use the avatar upload form." }, { status: 400 });
 
         let requestedEmailChange: string | null = null;
 
@@ -60,6 +66,9 @@ export async function PATCH(req: Request) {
             }
 
             if (normalizedEmail !== currentUser.email) {
+                if (typeof currentPassword !== "string" || !await bcrypt.compare(currentPassword, currentUser.password)) {
+                    return NextResponse.json({ error: "Enter your current password to change email." }, { status: 403 });
+                }
                 const existingEmail = await prisma.user.findFirst({
                     where: {
                         email: normalizedEmail,
@@ -131,8 +140,8 @@ export async function PATCH(req: Request) {
             );
             const origin =
                 process.env.APP_BASE_URL ||
-                process.env.NEXTAUTH_URL ||
-                new URL(req.url).origin;
+                process.env.NEXTAUTH_URL;
+            if (!origin) throw new Error("Set APP_BASE_URL for email delivery.");
             const confirmationLink = `${origin}/api/auth/email-change/confirm?token=${encodeURIComponent(
                 token
             )}`;
@@ -182,7 +191,7 @@ export async function PATCH(req: Request) {
         }
 
         const payload: Record<string, unknown> = { success: true, user: updated };
-        if (requestedEmailChange) {
+        if (requestedEmailChange && !deliveryWarnings.length) {
             payload.pendingEmailChange = requestedEmailChange;
         }
         if (deliveryWarnings.length > 0) {

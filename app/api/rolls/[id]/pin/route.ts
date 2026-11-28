@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
-export const MAX_PINNED_ROLLS = 3;
+const MAX_PINNED_ROLLS = 3;
 
 /**
  * Pin or unpin a roll.

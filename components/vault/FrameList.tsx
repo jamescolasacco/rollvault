@@ -9,7 +9,7 @@ import {
   type DraggableProvidedDragHandleProps,
 } from "@hello-pangea/dnd";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, GripVertical, Images, Loader2, Pencil, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, GripVertical, Images, Loader2, Pencil, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { imageSrc } from "@/lib/imageUrl";
 import { transition } from "@/lib/motion";
@@ -29,26 +29,13 @@ export function FrameList({
   onChange,
 }: {
   photos: EditorPhoto[];
-  onChange: (photos: EditorPhoto[]) => void;
+  onChange: React.Dispatch<React.SetStateAction<EditorPhoto[]>>;
 }) {
   const { confirm, confirmDialog } = useConfirm();
-  const [selected, setSelected] = React.useState<Set<string>>(new Set());
+  const [selection, setSelected] = React.useState<Set<string>>(new Set());
   const [lastClicked, setLastClicked] = React.useState<string | null>(null);
-  const [mounted, setMounted] = React.useState(false);
-
-  // @hello-pangea/dnd measures the DOM on mount and warns loudly if it renders
-  // during hydration.
-  React.useEffect(() => setMounted(true), []);
-
-  // Drop selections that refer to frames which no longer exist, otherwise the
-  // toolbar keeps counting deleted frames.
-  React.useEffect(() => {
-    setSelected((current) => {
-      const ids = new Set(photos.map((p) => p.id));
-      const next = new Set([...current].filter((id) => ids.has(id)));
-      return next.size === current.size ? current : next;
-    });
-  }, [photos]);
+  const selected = new Set(photos.filter(p => selection.has(p.id)).map(p => p.id));
+  const [ordering, setOrdering] = React.useState(false);
 
   const toggleSelect = (id: string, shiftKey: boolean) => {
     setSelected((current) => {
@@ -72,6 +59,7 @@ export function FrameList({
   };
 
   const persistOrder = async (ordered: EditorPhoto[]) => {
+    setOrdering(true);
     try {
       const res = await fetch("/api/photos/reorder", {
         method: "PATCH",
@@ -81,10 +69,12 @@ export function FrameList({
         }),
       });
       if (!res.ok) throw new Error();
+      const positions = new Map(ordered.map((p, i) => [p.id, i]));
+      onChange(current => current.map(p => ({ ...p, orderIndex: positions.get(p.id) ?? p.orderIndex })).sort((a, b) => a.orderIndex - b.orderIndex));
     } catch {
-      toast.error("Couldn't save the new order", {
-        description: "Your change may not survive a refresh.",
-      });
+      toast.error("Couldn't save the new order. Try again.");
+    } finally {
+      setOrdering(false);
     }
   };
 
@@ -92,7 +82,7 @@ export function FrameList({
     source: { index: number };
     destination?: { index: number } | null;
   }) => {
-    if (!result.destination || result.destination.index === result.source.index) {
+    if (ordering || !result.destination || result.destination.index === result.source.index) {
       return;
     }
 
@@ -101,7 +91,6 @@ export function FrameList({
     next.splice(result.destination.index, 0, moved);
 
     const reindexed = next.map((photo, i) => ({ ...photo, orderIndex: i }));
-    onChange(reindexed);
     void persistOrder(reindexed);
   };
 
@@ -153,13 +142,6 @@ export function FrameList({
     });
   };
 
-  if (!mounted) {
-    return (
-      <div className="flex min-h-48 items-center justify-center">
-        <Loader2 className="h-5 w-5 animate-spin text-text-faint" />
-      </div>
-    );
-  }
 
   if (photos.length === 0) {
     return (
@@ -218,7 +200,7 @@ export function FrameList({
               className="flex flex-col gap-2"
             >
               {photos.map((photo, index) => (
-                <Draggable key={photo.id} draggableId={photo.id} index={index}>
+                <Draggable key={photo.id} draggableId={photo.id} index={index} isDragDisabled={ordering}>
                   {(draggable, snapshot) => (
                     <div
                       ref={draggable.innerRef}
@@ -234,6 +216,8 @@ export function FrameList({
                         onToggleSelect={(shiftKey) =>
                           toggleSelect(photo.id, shiftKey)
                         }
+                        moveUp={!ordering && index > 0 ? () => handleDragEnd({ source: { index }, destination: { index: index - 1 } }) : undefined}
+                        moveDown={!ordering && index < photos.length - 1 ? () => handleDragEnd({ source: { index }, destination: { index: index + 1 } }) : undefined}
                         dragHandleProps={draggable.dragHandleProps}
                         onCaptionSaved={(caption) =>
                           onChange(
@@ -266,6 +250,8 @@ function FrameRow({
   selected,
   onToggleSelect,
   dragHandleProps,
+  moveUp,
+  moveDown,
   onCaptionSaved,
   onDelete,
 }: {
@@ -274,6 +260,8 @@ function FrameRow({
   dragging: boolean;
   selected: boolean;
   onToggleSelect: (shiftKey: boolean) => void;
+  moveUp?: () => void;
+  moveDown?: () => void;
   dragHandleProps: DraggableProvidedDragHandleProps | null | undefined;
   onCaptionSaved: (caption: string | null) => void;
   onDelete: () => void;
@@ -343,11 +331,15 @@ function FrameRow({
         {selected && <Check className="h-3 w-3" />}
       </button>
 
-      <span className="w-5 shrink-0 text-right font-mono text-[11px] text-text-faint tabular-nums">
+      <div className="flex shrink-0 flex-col">
+        <button type="button" className="grid size-6 place-items-center rounded hover:bg-surface-hover disabled:opacity-30" disabled={!moveUp} onClick={moveUp} aria-label={`Move frame ${index + 1} earlier`}><ArrowUp size={14} /></button>
+        <button type="button" className="grid size-6 place-items-center rounded hover:bg-surface-hover disabled:opacity-30" disabled={!moveDown} onClick={moveDown} aria-label={`Move frame ${index + 1} later`}><ArrowDown size={14} /></button>
+      </div>
+      <span className="hidden sm:block w-5 shrink-0 text-right font-mono text-[11px] text-text-faint tabular-nums">
         {index + 1}
       </span>
 
-      <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded bg-surface-inset sm:h-16 sm:w-16">
+      <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded bg-surface-inset sm:h-16 sm:w-16">
         <Image
           src={imageSrc(photo, "thumb")}
           alt=""
@@ -365,6 +357,7 @@ function FrameRow({
           <div className="flex items-center gap-2">
             <input
               autoFocus
+              aria-label={`Caption for frame ${index + 1}`}
               value={caption}
               maxLength={300}
               onChange={(event) => setCaption(event.target.value)}

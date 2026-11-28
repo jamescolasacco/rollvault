@@ -13,7 +13,10 @@ export async function pruneExpiredUnverifiedAccounts(now = new Date()) {
   const result = await prisma.user.deleteMany({
     where: {
       emailVerified: false,
-      createdAt: { lt: cutoff },
+      createdAt: { lte: cutoff },
+      // Older installations can contain unverified users with real portfolios.
+      rolls: { none: {} },
+      archives: { none: {} },
     },
   });
 

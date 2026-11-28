@@ -44,14 +44,19 @@ export function Lightbox({
   const open = index !== null;
   const photo = open ? photos[index] : null;
 
-  const [zoomed, setZoomed] = React.useState(false);
+  const [zoomedIndex, setZoomedIndex] = React.useState<number | null>(null);
+  const zoomed = index !== null && zoomedIndex === index;
+  const [previousIndex, setPreviousIndex] = React.useState(index);
+  if (previousIndex !== index) {
+    setPreviousIndex(index);
+    setZoomedIndex(null);
+  }
   const panX = useMotionValue(0);
   const panY = useMotionValue(0);
 
   // Reset zoom whenever the frame changes or the lightbox closes — carrying a
   // pan offset across frames leaves the next photo mysteriously off-centre.
   React.useEffect(() => {
-    setZoomed(false);
     panX.set(0);
     panY.set(0);
   }, [index, panX, panY]);
@@ -76,16 +81,16 @@ export function Lightbox({
       } else if (event.key === "ArrowLeft") {
         event.preventDefault();
         goPrev();
-      } else if (event.key === " ") {
+      } else if (event.key === " " && !(event.target instanceof HTMLElement && event.target.closest("button, a, input"))) {
         event.preventDefault();
-        setZoomed((z) => !z);
+        setZoomedIndex((current) => current === index ? null : index);
       }
       // Escape is Radix's to handle.
     };
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, goNext, goPrev]);
+  }, [open, goNext, goPrev, index]);
 
   // Warm the neighbouring frames so arrowing through a roll doesn't stall on
   // a network round-trip at every step.
@@ -144,7 +149,7 @@ export function Lightbox({
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
-                      onClick={() => setZoomed((z) => !z)}
+                      onClick={() => setZoomedIndex((current) => current === index ? null : index)}
                       aria-label={zoomed ? "Zoom out" : "Zoom in"}
                       className="rounded-md p-2 text-white/50 transition-colors hover:bg-white/10 hover:text-white"
                     >
@@ -190,7 +195,7 @@ export function Lightbox({
                         goPrev();
                       }
                     }}
-                    onDoubleClick={() => setZoomed((z) => !z)}
+                    onDoubleClick={() => setZoomedIndex((current) => current === index ? null : index)}
                     animate={{ scale: zoomed ? ZOOM_LEVEL : 1 }}
                     className={cn(
                       "relative max-h-full max-w-full select-none overflow-hidden",

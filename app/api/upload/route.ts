@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { processImage, validateUploadFile } from "@/lib/images";
+import { deleteImageFiles, processImage, validateUploadFile } from "@/lib/images";
 import { buildUploadVerificationMessage } from "@/lib/uploadVerification";
 
-export const FREE_TIER_PHOTO_LIMIT = 1000;
+const FREE_TIER_PHOTO_LIMIT = 1000;
 
 /**
  * Single-file upload.
@@ -88,6 +88,8 @@ export async function POST(req: Request) {
     // because the client uploads several files concurrently and a plain
     // max()+1 would hand the same index to two of them.
     const photo = await prisma.$transaction(async (tx) => {
+      if (roll.user.tier === "FREE" && await tx.photo.count({ where: { roll: { userId: roll.userId } } }) >= FREE_TIER_PHOTO_LIMIT) return null;
+      await tx.roll.update({ where: { id: rollId }, data: { updatedAt: new Date() } });
       const last = await tx.photo.findFirst({
         where: { rollId },
         orderBy: { orderIndex: "desc" },
@@ -106,13 +108,14 @@ export async function POST(req: Request) {
           orderIndex: (last?.orderIndex ?? -1) + 1,
         },
       });
+    }).catch(async error => {
+      await deleteImageFiles(processed.url);
+      throw error;
     });
-
-    await prisma.roll.update({
-      where: { id: rollId },
-      data: { updatedAt: new Date() },
-    });
-
+    if (!photo) {
+      await deleteImageFiles(processed.url);
+      return NextResponse.json({ error: "Vault is full. Delete frames to make room." }, { status: 403 });
+    }
     return NextResponse.json({ photo });
   } catch (error) {
     console.error("Upload error", error);

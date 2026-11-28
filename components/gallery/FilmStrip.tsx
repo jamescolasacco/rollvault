@@ -163,7 +163,7 @@ export function FilmStrip({
     if (!scroller) return;
 
     const onWheel = (event: WheelEvent) => {
-      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      if (event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
       event.preventDefault();
       scroller.scrollLeft += event.deltaY;
     };
@@ -216,7 +216,7 @@ export function FilmStrip({
         className={cn(
           "strip-scroll scrollbar-none flex min-h-0 flex-1 items-center gap-6 overflow-x-auto overflow-y-hidden",
           "snap-x snap-mandatory scroll-smooth outline-none sm:gap-12",
-          "focus-visible:outline-none"
+          "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
         )}
       >
         {/* Spacers let the first and last frames reach the centre. */}
@@ -303,7 +303,7 @@ export function FilmStrip({
           onClick={() => scrollToIndex(Math.max(activeIndex - 1, 0))}
           disabled={activeIndex === 0}
           aria-label="Previous frame"
-          className="rounded p-1 text-text-faint transition-colors hover:text-text disabled:opacity-30"
+          className="grid size-10 place-items-center rounded text-text-faint transition-colors hover:text-text disabled:opacity-30"
         >
           <span aria-hidden>‹</span>
         </button>
@@ -327,7 +327,7 @@ export function FilmStrip({
           onClick={() => scrollToIndex(Math.min(activeIndex + 1, photos.length - 1))}
           disabled={activeIndex === photos.length - 1}
           aria-label="Next frame"
-          className="rounded p-1 text-text-faint transition-colors hover:text-text disabled:opacity-30"
+          className="grid size-10 place-items-center rounded text-text-faint transition-colors hover:text-text disabled:opacity-30"
         >
           <span aria-hidden>›</span>
         </button>

@@ -44,6 +44,7 @@ async function getArchive(username: string, id: string) {
       id: true,
       title: true,
       description: true,
+      showOnProfile: true,
       user: { select: { username: true } },
       rolls: {
         where: { showOnProfile: true },
@@ -71,6 +72,7 @@ export async function generateMetadata({
   return {
     title: `${archive.title} · @${username}`,
     description,
+    ...(!archive.showOnProfile && { robots: { index: false, follow: false } }),
     openGraph: { title: archive.title, description, type: "website" },
     twitter: { card: "summary", title: archive.title, description },
   };

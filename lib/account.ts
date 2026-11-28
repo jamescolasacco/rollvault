@@ -38,7 +38,7 @@ export function normalizeEmail(raw: string): string {
 }
 
 export function isValidEmail(email: string): boolean {
-  return SIMPLE_EMAIL_REGEX.test(email);
+  return email.length <= 254 && !/[<>"\\]/.test(email) && SIMPLE_EMAIL_REGEX.test(email);
 }
 
 export function normalizeUsername(raw: string): string {
@@ -61,12 +61,12 @@ export function validateUsername(rawUsername: string): string | null {
 }
 
 export function validatePassword(password: string): string | null {
-  if (!password) return "Password is required";
+  if (typeof password !== "string" || !password) return "Password is required";
   if (password.length < PASSWORD_MIN_LENGTH) {
     return `Password must be at least ${PASSWORD_MIN_LENGTH} characters`;
   }
-  if (password.length > PASSWORD_MAX_LENGTH) {
-    return `Password must be ${PASSWORD_MAX_LENGTH} characters or fewer`;
+  if (new TextEncoder().encode(password).length > PASSWORD_MAX_LENGTH) {
+    return `Password must be ${PASSWORD_MAX_LENGTH} bytes or fewer. Some characters use more than one byte`;
   }
   return null;
 }

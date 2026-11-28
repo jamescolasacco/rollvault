@@ -57,14 +57,7 @@ export function RollSettingsDialog({
   const [coverBusy, setCoverBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
-  // Re-sync whenever the dialog reopens, so a cancelled edit doesn't persist
-  // as stale draft state.
-  React.useEffect(() => {
-    if (open) {
-      setDraft(roll);
-      setError(null);
-    }
-  }, [open, roll]);
+
 
   const set = <K extends keyof RollSettings>(key: K, value: RollSettings[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));

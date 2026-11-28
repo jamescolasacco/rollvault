@@ -53,6 +53,15 @@ export default function ResetPasswordForm({ token }: { token: string }) {
     }
   };
 
+  if (message || !token) {
+    return (
+      <AuthShell title={message ? "Password updated" : "Reset link missing"}>
+        <p className="mb-4 text-sm text-text-muted">{message ? "Sign in with your new password." : "Request a fresh link to choose a new password."}</p>
+        <Link className="underline underline-offset-4" href={message ? "/login" : "/forgot-password"}>{message ? "Log in" : "Request reset link"}</Link>
+      </AuthShell>
+    );
+  }
+
   return (
     <AuthShell
       title="Choose a new password"
@@ -66,7 +75,6 @@ export default function ResetPasswordForm({ token }: { token: string }) {
       }
     >
       {error && <AuthNotice tone="error">{error}</AuthNotice>}
-      {message && <AuthNotice tone="success">{message}</AuthNotice>}
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <Field label="New password">

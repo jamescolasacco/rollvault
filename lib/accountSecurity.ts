@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 
 export const VERIFICATION_CODE_LENGTH = 6;
@@ -23,9 +24,10 @@ export class VerificationCooldownError extends Error {
 }
 
 export async function getVerificationCooldownRemainingSeconds(
-  userId: string
+  userId: string,
+  db: Prisma.TransactionClient = prisma
 ): Promise<number> {
-  const recentCode = await prisma.verificationCode.findFirst({
+  const recentCode = await db.verificationCode.findFirst({
     where: { userId },
     orderBy: { createdAt: "desc" },
     select: { createdAt: true },
@@ -59,33 +61,35 @@ export function generatePasswordResetToken(): string {
 }
 
 export async function issueEmailVerificationCode(userId: string) {
-  const cooldownRemainingSeconds = await getVerificationCooldownRemainingSeconds(
-    userId
-  );
-  if (cooldownRemainingSeconds > 0) {
-    throw new VerificationCooldownError(cooldownRemainingSeconds);
-  }
+  return prisma.$transaction(async (tx) => {
+    const cooldownRemainingSeconds = await getVerificationCooldownRemainingSeconds(
+      userId, tx
+    );
+    if (cooldownRemainingSeconds > 0) {
+      throw new VerificationCooldownError(cooldownRemainingSeconds);
+    }
 
-  const now = new Date();
+    const now = new Date();
 
-  await prisma.verificationCode.updateMany({
-    where: {
-      userId,
-      consumedAt: null,
-    },
-    data: { consumedAt: now },
+    await tx.verificationCode.updateMany({
+      where: {
+        userId,
+        consumedAt: null,
+      },
+      data: { consumedAt: now },
+    });
+
+    const code = generateNumericCode();
+    const expiresAt = new Date(now.getTime() + VERIFICATION_CODE_TTL_MINUTES * 60 * 1000);
+
+    await tx.verificationCode.create({
+      data: {
+        userId,
+        codeHash: hashSecret(code),
+        expiresAt,
+      },
+    });
+
+    return { code, expiresAt };
   });
-
-  const code = generateNumericCode();
-  const expiresAt = new Date(now.getTime() + VERIFICATION_CODE_TTL_MINUTES * 60 * 1000);
-
-  await prisma.verificationCode.create({
-    data: {
-      userId,
-      codeHash: hashSecret(code),
-      expiresAt,
-    },
-  });
-
-  return { code, expiresAt };
 }

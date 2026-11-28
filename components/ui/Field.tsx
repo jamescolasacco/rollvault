@@ -24,7 +24,7 @@ export const Input = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <input
     ref={ref}
-    className={cn(baseControl, "h-10 px-3 text-sm", className)}
+    className={cn(baseControl, "h-10 px-3 text-base sm:text-sm", className)}
     {...props}
   />
 ));
@@ -36,7 +36,7 @@ export const Textarea = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <textarea
     ref={ref}
-    className={cn(baseControl, "px-3 py-2.5 text-sm resize-none", className)}
+    className={cn(baseControl, "px-3 py-2.5 text-base sm:text-sm resize-none", className)}
     {...props}
   />
 ));
@@ -69,7 +69,7 @@ export interface FieldProps {
 
 export function Field({ label, hint, error, className, children }: FieldProps) {
   const id = React.useId();
-  const hintId = hint ? `${id}-hint` : undefined;
+  const hintId = hint && !error ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   const describedBy = [errorId, hintId].filter(Boolean).join(" ") || undefined;
 

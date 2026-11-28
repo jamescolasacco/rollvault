@@ -6,14 +6,19 @@ import { hashSecret } from "@/lib/accountSecurity";
 function buildRedirect(req: Request, status: "success" | "invalid" | "expired" | "taken") {
   const url = new URL("/login", req.url);
   url.searchParams.set("emailChange", status);
-  return NextResponse.redirect(url);
+  return NextResponse.redirect(url, 303);
 }
 
 export async function GET(req: Request) {
+  const url = new URL(req.url);
+  url.pathname = "/confirm-email";
+  return NextResponse.redirect(url);
+}
+
+export async function POST(req: Request) {
   try {
-    const { searchParams } = new URL(req.url);
-    const token = searchParams.get("token");
-    if (!token) {
+    const token = (await req.formData()).get("token");
+    if (typeof token !== "string" || !token) {
       return buildRedirect(req, "invalid");
     }
 
@@ -59,6 +64,11 @@ export async function GET(req: Request) {
     }
 
     await prisma.$transaction([
+      prisma.emailChangeToken.update({
+        where: { id: record.id, usedAt: null, expiresAt: { gt: now } },
+        data: { usedAt: now },
+      }),
+      prisma.passwordResetToken.deleteMany({ where: { userId: record.userId, usedAt: null } }),
       prisma.emailChangeToken.updateMany({
         where: {
           userId: record.userId,

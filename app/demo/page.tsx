@@ -1,6 +1,5 @@
-import Link from "next/link";
 import type { Metadata } from "next";
-import { Button } from "@/components/ui/Button";
+import { ButtonLink } from "@/components/ui/Button";
 import { GalleryHeader } from "@/components/gallery/GalleryHeader";
 import { LockBodyScroll } from "@/components/gallery/LockBodyScroll";
 import { RollStripView } from "@/components/gallery/RollStripView";
@@ -19,7 +18,7 @@ export const metadata: Metadata = {
  */
 export default function DemoPage() {
   return (
-    <div
+    <main
       data-surface="gallery"
       className="flex h-dvh flex-col overflow-hidden bg-surface text-text"
     >
@@ -47,12 +46,10 @@ export default function DemoPage() {
       <RollStripView photos={DEMO_FRAMES} rollTitle={DEMO_ROLL.title} />
 
       <div className="shrink-0 border-t border-line px-6 py-4 text-center">
-        <Link href="/register">
-          <Button variant="primary" size="sm">
-            Start your own vault
-          </Button>
-        </Link>
+        <ButtonLink href="/register" variant="primary" size="sm">
+          Start your own vault
+        </ButtonLink>
       </div>
-    </div>
+    </main>
   );
 }

@@ -54,9 +54,10 @@ export default async function VaultLayout({
 
   return (
     <div className="flex min-h-dvh flex-col">
+      <a className="skip-link" href="#vault-content">Skip to vault content</a>
       <VaultChrome username={user.username} items={paletteItems} />
       {/* Bottom padding clears the mobile tab bar. */}
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-8 sm:px-6 sm:pb-16">
+      <main id="vault-content" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-8 sm:px-6 sm:pb-16">
         {children}
       </main>
     </div>

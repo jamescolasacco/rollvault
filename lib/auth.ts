@@ -198,6 +198,7 @@ export const authOptions: NextAuthOptions = {
                     name: user.username,
                     emailVerified: user.emailVerified,
                     mfaEnabled: user.totpEnabled,
+                    credentialVersion: hashSecret(user.password),
                 };
             },
         }),
@@ -205,6 +206,7 @@ export const authOptions: NextAuthOptions = {
     callbacks: {
         async session({ session, token }) {
             if (session.user && token.id) {
+                session.user.email = token.email;
                 session.user.id = token.id as string;
                 session.user.name = token.name as string;
                 session.user.emailVerified = Boolean(token.emailVerified);
@@ -212,22 +214,26 @@ export const authOptions: NextAuthOptions = {
             }
             return session;
         },
-        async jwt({ token, user, trigger, session }) {
+        async jwt({ token, user }) {
             if (user) {
-                const userWithVerification = user as typeof user & {
-                    emailVerified?: boolean;
-                    mfaEnabled?: boolean;
-                };
+                token.credentialVersion = user.credentialVersion;
                 token.id = user.id;
                 token.name = user.name;
-                token.emailVerified = Boolean(userWithVerification.emailVerified);
-                token.mfaEnabled = Boolean(userWithVerification.mfaEnabled);
-            }
-
-            if (trigger === "update" && session?.user) {
-                token.name = session.user.name;
-                token.emailVerified = session.user.emailVerified;
-                token.mfaEnabled = session.user.mfaEnabled;
+                token.emailVerified = Boolean(user.emailVerified);
+                token.mfaEnabled = Boolean(user.mfaEnabled);
+            } else {
+                if (!token.id || !token.credentialVersion) throw new Error("Sign in again.");
+                const current = await prisma.user.findUnique({
+                    where: { id: token.id },
+                    select: { email: true, emailVerified: true, password: true, totpEnabled: true },
+                });
+                if (!current?.emailVerified || hashSecret(current.password) !== token.credentialVersion ||
+                    (current.totpEnabled && !token.mfaEnabled)) {
+                    throw new Error("Sign in again.");
+                }
+                token.email = current.email;
+                token.emailVerified = true;
+                token.mfaEnabled = current.totpEnabled;
             }
             return token;
         },

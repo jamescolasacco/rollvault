@@ -1,79 +1,20 @@
-# Deploying this revamp
+# Deploying RollVault
 
-The redesign changes the Prisma schema and the image pipeline, so a plain
-`git pull && npm run build` is **not** enough. Run these in order.
+The account and accessibility release based on c77057a has **no database schema changes**.
+Do not run Prisma reset, db push, a seed, or an image backfill for this release.
+Existing sessions require one fresh sign-in. No SMS or cron configuration is needed.
 
-## 1. Back up first
+## Prepare
 
-SQLite and the uploads directory are the whole vault. Copy both before
-touching anything:
+1. Identify the running service's working directory, Node version, database URL, uploads directory, and port. Do not print secrets into logs. A relative SQLite URL such as `file:./dev.db` resolves inside `prisma/`.
+2. Make a private SQLite online backup (for example, `sqlite3 prisma/dev.db ".backup '/private/backup/rollvault.db'"`) and back up `public/uploads`. Verify the backup with `PRAGMA quick_check`. Never copy an active SQLite database with a simple file copy.
+3. Build in a separate directory at the release revision with `npm ci --include=dev`, `npx --no-install prisma generate`, and `npm run build`. Use a disposable database for staging. Do not run a second app against the live database for testing.
+4. Check the new homepage, demo, and login on a separate loopback port before replacing the running build. Keep the old code, dependencies, and build available for rollback.
+5. Stop only the RollVault service, switch code and build, retain the existing environment, database and uploads in place, and restart. Verify the public homepage, a known public profile, and redirection from the signed-out vault.
+6. To roll back this code-only release, switch the code, dependencies, and build back together, then restart. **Do not restore an older database over new user activity.**
 
-```bash
-cp dev.db dev.db.backup-$(date +%Y%m%d)
-```
+## Account lifecycle
 
-```bash
-tar -czf uploads-backup-$(date +%Y%m%d).tar.gz public/uploads
-```
+The Node server sweeps expired, unverified signups once per minute. Login and signup also check for expiry. Cleanup skips verified users and legacy accounts with rolls or archives. No external scheduler or cron secret is used. An offline server cannot delete accounts until it runs again.
 
-## 2. Install and push the schema
-
-There is no `prisma/migrations` directory — this project uses `db push`.
-
-```bash
-npm install && npx prisma generate && npx prisma db push
-```
-
-New columns, all nullable or defaulted, so nothing existing is lost:
-
-- `Roll`: `filmStock`, `camera`, `lens`, `iso`, `lab`
-- `Photo`: `displayUrl`, `thumbUrl`, `width`, `height`, `blurDataUrl`
-- Indexes on `Roll(userId, updatedAt)`, `Roll(userId, pinOrder)`, `Photo(rollId, orderIndex)`
-
-## 3. Backfill derivatives for existing photos
-
-Every photo uploaded before this change has only its full-size file. This
-generates the display and thumbnail derivatives, reads intrinsic dimensions,
-and writes the inline blur placeholder.
-
-```bash
-npx tsx scripts/backfill-images.ts
-```
-
-Safe to re-run — photos that already have all five fields are skipped. It
-deliberately does **not** re-encode your existing full-size files, so no
-quality is lost. Expect disk usage to grow by roughly 30%.
-
-Until a photo is backfilled it still renders correctly, just at full size with
-no placeholder — the code falls back through `displayUrl → url`.
-
-## 4. Build and restart
-
-```bash
-npm run build && npm start
-```
-
-## Rolling back
-
-Nothing is destructive, so rollback is `git checkout main`, restore `dev.db`
-from your backup, and `npx prisma db push` again. The extra `_d.webp` and
-`_t.webp` files left in `public/uploads` are harmless if unused; the old code
-ignores them.
-
-## Notes
-
-- **View Transitions** are experimental in Next 16. If route transitions
-  misbehave, set `ENABLE_VIEW_TRANSITIONS = false` at the top of
-  `next.config.ts` and rebuild. Nothing else depends on it.
-- **The Pro plan** is deliberately not purchasable. The `tier` column, the
-  free-plan limit in `app/api/upload/route.ts`, and `scripts/set-tier.ts` are
-  all intact, so enabling it later is an isolated change. `scripts/set-tier.ts`
-  still works for granting yourself PRO or ADMIN.
-- **Local development** can seed a verified account, since the real signup flow
-  needs an emailed code:
-
-  ```bash
-  npx tsx scripts/seed-dev.ts
-  ```
-
-  It refuses to run with `NODE_ENV=production`.
+Configure Resend with a verified sending domain, EMAIL_FROM and RESEND_API_KEY. Use the public HTTPS origin for APP_BASE_URL and NEXTAUTH_URL. Test delivery to a mailbox you control before promising users that mail is arriving.

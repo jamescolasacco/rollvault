@@ -1,9 +1,8 @@
-import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Film, FolderHeart, Plus, ExternalLink } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { ButtonLink } from "@/components/ui/Button";
 import { Reveal } from "@/components/ui/Reveal";
 import { EmptyState, SectionHeader } from "@/components/ui/primitives";
 import { VaultRollCard, VaultArchiveCard } from "@/components/vault/VaultCards";
@@ -82,12 +81,10 @@ export default async function VaultPage() {
             Everything you&apos;ve developed, in one place.
           </p>
         </div>
-        <Link href={`/u/${username}`} target="_blank" className="shrink-0">
-          <Button variant="secondary" size="sm">
-            View public profile
+        <ButtonLink href={`/u/${username}`} target="_blank" className="shrink-0" variant="secondary" size="sm">
+          View public profile
             <ExternalLink className="h-3.5 w-3.5" />
-          </Button>
-        </Link>
+          </ButtonLink>
       </Reveal>
 
       <Reveal delay={0.05} className="grid grid-cols-3 gap-3 sm:gap-4">
@@ -115,12 +112,10 @@ export default async function VaultPage() {
             title="Recent rolls"
             description="Your most recently updated work."
             action={
-              <Link href="/vault/rolls/new">
-                <Button variant="primary" size="sm">
-                  <Plus className="h-4 w-4" />
+              <ButtonLink href="/vault/rolls/new" variant="primary" size="sm">
+                <Plus className="h-4 w-4" />
                   New roll
-                </Button>
-              </Link>
+                </ButtonLink>
             }
           />
         </Reveal>
@@ -132,9 +127,7 @@ export default async function VaultPage() {
               title="No rolls developed yet"
               description="Load your first roll, then drop your scans into it."
               action={
-                <Link href="/vault/rolls/new">
-                  <Button variant="primary">Load your first roll</Button>
-                </Link>
+                <ButtonLink href="/vault/rolls/new" variant="primary">Load your first roll</ButtonLink>
               }
             />
           </Reveal>
@@ -150,11 +143,9 @@ export default async function VaultPage() {
 
             {rollCount > RECENT_LIMIT && (
               <Reveal delay={0.16} className="flex justify-center pt-2">
-                <Link href="/vault/rolls">
-                  <Button variant="ghost" size="sm">
-                    View all {rollCount} rolls
-                  </Button>
-                </Link>
+                <ButtonLink href="/vault/rolls" variant="ghost" size="sm">
+                  View all {rollCount} rolls
+                  </ButtonLink>
               </Reveal>
             )}
           </>
@@ -191,11 +182,9 @@ export default async function VaultPage() {
 
             {archiveCount > RECENT_LIMIT - 1 && (
               <Reveal delay={0.18} className="flex justify-center pt-2">
-                <Link href="/vault/archives">
-                  <Button variant="ghost" size="sm">
-                    View all {archiveCount} archives
-                  </Button>
-                </Link>
+                <ButtonLink href="/vault/archives" variant="ghost" size="sm">
+                  View all {archiveCount} archives
+                  </ButtonLink>
               </Reveal>
             )}
           </>

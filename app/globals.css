@@ -79,13 +79,13 @@
   /* Text */
   --text: var(--ink-50);
   --text-muted: var(--ink-200);
-  --text-subtle: var(--ink-300);
-  --text-faint: var(--ink-400);
+  --text-subtle: #a0a0ab;
+  --text-faint: #92929d;
   --text-inverse: var(--ink-950);
 
   /* Accent — safelight red. Workshop only. */
   --accent: var(--safelight-500);
-  --accent-hover: var(--safelight-400);
+  --accent-hover: #c62222;
   --accent-active: var(--safelight-600);
   --accent-fg: #ffffff;
   --accent-soft: #dc26261f;
@@ -158,8 +158,8 @@
 
   --text: #ededef;
   --text-muted: #9e9ea8;
-  --text-subtle: #74747e;
-  --text-faint: #55555d;
+  --text-subtle: #a0a0a9;
+  --text-faint: #91919a;
 
   /* Accent collapses to neutral: no red competing with the photographs. */
   --accent: var(--ink-50);
@@ -219,7 +219,7 @@
 
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-  --font-serif: var(--font-serif);
+  --font-serif: var(--font-editorial), Georgia, serif;
 
   --radius-xs: var(--radius-xs);
   --radius-sm: var(--radius-sm);
@@ -494,3 +494,6 @@ body:has([data-surface="gallery"]) .film-grain {
     display: none;
   }
 }
+
+.skip-link { position: fixed; top: 0.5rem; left: 0.5rem; z-index: 300; padding: 0.65rem 1rem; background: var(--surface-raised); color: var(--text); transform: translateY(-160%); }
+.skip-link:focus { transform: none; }

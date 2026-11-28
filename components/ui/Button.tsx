@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import * as React from "react";
 import { motion, type HTMLMotionProps } from "framer-motion";
 import { Loader2 } from "lucide-react";
@@ -69,16 +70,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         whileHover={isDisabled ? undefined : { scale: 1.015 }}
         whileTap={isDisabled ? undefined : { scale: 0.98 }}
         transition={fastTransition}
-        className={cn(
-          "relative inline-flex items-center justify-center whitespace-nowrap font-medium",
-          "transition-colors duration-[--dur-fast]",
-          "disabled:pointer-events-none disabled:opacity-45",
-          "select-none",
-          VARIANTS[variant],
-          SIZES[size],
-          block && "w-full",
-          className
-        )}
+        className={buttonStyle(variant, size, block, className)}
         {...props}
       >
         {loading && (
@@ -96,3 +88,20 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 );
 
 Button.displayName = "Button";
+
+function buttonStyle(variant: Variant, size: Size, block?: boolean, className?: string) {
+  return cn(
+    "relative inline-flex items-center justify-center whitespace-nowrap font-medium",
+    "transition-colors duration-[--dur-fast]",
+    "disabled:pointer-events-none disabled:opacity-45",
+    "select-none",
+    VARIANTS[variant],
+    SIZES[size],
+    block && "w-full",
+    className
+  );
+}
+
+export function ButtonLink({ variant = "secondary", size = "md", className, ...props }: React.ComponentProps<typeof Link> & { variant?: Variant; size?: Size }) {
+  return <Link {...props} className={buttonStyle(variant, size, false, className)} />;
+}

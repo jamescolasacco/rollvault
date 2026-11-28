@@ -64,11 +64,10 @@ export function derivativePaths(base: string) {
  * out sideways and stayed that way.
  */
 export async function processImage(
-  buffer: Buffer,
-  options: { dir?: string; baseName?: string } = {}
+  buffer: Buffer
 ): Promise<ProcessedImage> {
-  const dir = options.dir ?? UPLOAD_DIR;
-  const base = options.baseName ?? randomUUID();
+  const dir = UPLOAD_DIR;
+  const base = randomUUID();
   await mkdir(dir, { recursive: true });
 
   const names = derivativePaths(base);

@@ -174,14 +174,14 @@ export function RollEditor({
         </div>
       </div>
 
-      <RollSettingsDialog
+      {settingsOpen && <RollSettingsDialog
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
         roll={roll}
         archives={archives}
         fallbackCover={photos[0]?.thumbUrl ?? photos[0]?.url ?? null}
         onSaved={setRoll}
-      />
+      />}
     </div>
   );
 }

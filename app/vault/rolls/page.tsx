@@ -1,9 +1,8 @@
-import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Film, Plus } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { ButtonLink } from "@/components/ui/Button";
 import { Reveal } from "@/components/ui/Reveal";
 import { EmptyState } from "@/components/ui/primitives";
 import RollsGrid from "./RollsGrid";
@@ -53,12 +52,10 @@ export default async function AllRollsPage() {
               : `${rolls.length} ${rolls.length === 1 ? "roll" : "rolls"} in your vault.`}
           </p>
         </div>
-        <Link href="/vault/rolls/new" className="shrink-0">
-          <Button variant="primary" size="sm">
-            <Plus className="h-4 w-4" />
+        <ButtonLink href="/vault/rolls/new" className="shrink-0" variant="primary" size="sm">
+          <Plus className="h-4 w-4" />
             New roll
-          </Button>
-        </Link>
+          </ButtonLink>
       </Reveal>
 
       {rolls.length === 0 ? (
@@ -68,9 +65,7 @@ export default async function AllRollsPage() {
             title="No rolls developed yet"
             description="Load a roll to give your scans somewhere to live."
             action={
-              <Link href="/vault/rolls/new">
-                <Button variant="primary">Load your first roll</Button>
-              </Link>
+              <ButtonLink href="/vault/rolls/new" variant="primary">Load your first roll</ButtonLink>
             }
           />
         </Reveal>

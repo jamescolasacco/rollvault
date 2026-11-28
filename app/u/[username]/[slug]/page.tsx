@@ -34,6 +34,8 @@ async function getRoll(username: string, slug: string) {
       id: true,
       title: true,
       description: true,
+      showOnProfile: true,
+      archives: { where: { showOnProfile: false }, select: { id: true }, take: 1 },
       dateDeveloped: true,
       createdAt: true,
       filmStock: true,
@@ -69,6 +71,7 @@ export async function generateMetadata({
 
   return {
     title: `${roll.title} · @${username}`,
+    ...((!roll.showOnProfile || roll.archives.length) && { robots: { index: false, follow: false } }),
     description,
     openGraph: {
       title: roll.title,
@@ -100,7 +103,7 @@ export default async function PublicRollPage({
   return (
     // data-surface="gallery" flips the token layer: accent collapses to
     // neutral and --grain-opacity goes to 0, so nothing tints the photographs.
-    <div
+    <main
       data-surface="gallery"
       className="flex h-dvh flex-col overflow-hidden bg-surface text-text"
     >
@@ -145,6 +148,6 @@ export default async function PublicRollPage({
       ) : (
         <RollStripView photos={roll.photos} rollTitle={roll.title} />
       )}
-    </div>
+    </main>
   );
 }

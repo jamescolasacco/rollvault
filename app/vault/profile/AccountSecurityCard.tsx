@@ -14,6 +14,8 @@ interface AccountSecurityCardProps {
 
 export default function AccountSecurityCard({ user }: AccountSecurityCardProps) {
   const [email, setEmail] = useState(user.email);
+  const [activeEmail, setActiveEmail] = useState(user.email);
+  const [currentPassword, setCurrentPassword] = useState("");
   const [emailVerified, setEmailVerified] = useState(user.emailVerified);
   const [totpEnabled, setTotpEnabled] = useState(user.totpEnabled);
 
@@ -47,13 +49,15 @@ export default function AccountSecurityCard({ user }: AccountSecurityCardProps) 
       const res = await fetch("/api/user", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, currentPassword }),
       });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || "Unable to save contact settings.");
       }
 
+      setActiveEmail(data.user.email);
+      setCurrentPassword("");
       setEmail(data.user.email);
       setEmailVerified(Boolean(data.user.emailVerified));
       setTotpEnabled(Boolean(data.user.totpEnabled));
@@ -215,12 +219,13 @@ export default function AccountSecurityCard({ user }: AccountSecurityCardProps) 
       <div className="space-y-1">
         <h2 className="text-xl font-bold tracking-tight">Account Security</h2>
         <p className="text-sm text-text-muted">
-          Email verification is required for uploads. Authenticator app MFA is optional.
+          Your current email stays active until you confirm the new address.
         </p>
       </div>
 
       {(message || error) && (
         <div
+          role={error ? "alert" : "status"}
           className={`p-3 rounded text-sm ${
             error
               ? "bg-accent/10 border border-accent/20 text-accent"
@@ -233,8 +238,10 @@ export default function AccountSecurityCard({ user }: AccountSecurityCardProps) 
 
       <form onSubmit={handleContactSave} className="space-y-4">
         <div className="space-y-2">
-          <label className="text-sm font-medium text-text">Email</label>
+          <label htmlFor="account-email" className="text-sm font-medium text-text">Email</label>
           <Input
+            id="account-email"
+            autoComplete="email"
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -242,8 +249,14 @@ export default function AccountSecurityCard({ user }: AccountSecurityCardProps) 
             required
           />
         </div>
-        <Button type="submit" variant="secondary" disabled={isSaving}>
-          {isSaving ? "Saving..." : "Save Email"}
+        {email.trim().toLowerCase() !== activeEmail && (
+          <div className="space-y-2">
+            <label htmlFor="change-password" className="text-sm font-medium">Current password</label>
+            <Input id="change-password" autoComplete="current-password" type="password" required value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} />
+          </div>
+        )}
+        <Button type="submit" variant="secondary" disabled={isSaving || email.trim().toLowerCase() === activeEmail}>
+          {isSaving ? "Saving..." : "Confirm new email"}
         </Button>
       </form>
 
@@ -262,6 +275,7 @@ export default function AccountSecurityCard({ user }: AccountSecurityCardProps) 
                 inputMode="numeric"
                 value={emailCode}
                 onChange={(e) => setEmailCode(e.target.value)}
+                aria-label="Email verification code"
                 placeholder="6-digit code"
                 maxLength={6}
               />
@@ -315,7 +329,7 @@ export default function AccountSecurityCard({ user }: AccountSecurityCardProps) 
                     href={mfaSetupUri}
                     className="text-xs text-accent underline underline-offset-4 break-all"
                   >
-                    otpauth:// link (for compatible apps)
+                    Open in authenticator app
                   </a>
                 )}
                 <div className="flex flex-col sm:flex-row gap-3">
@@ -324,6 +338,8 @@ export default function AccountSecurityCard({ user }: AccountSecurityCardProps) 
                     inputMode="numeric"
                     value={mfaSetupCode}
                     onChange={(e) => setMfaSetupCode(e.target.value)}
+                    aria-label="Authenticator setup code"
+                    autoComplete="one-time-code"
                     placeholder="6-digit authenticator code"
                     maxLength={6}
                   />
@@ -351,6 +367,8 @@ export default function AccountSecurityCard({ user }: AccountSecurityCardProps) 
               type="password"
               value={disableMfaPassword}
               onChange={(e) => setDisableMfaPassword(e.target.value)}
+              aria-label="Current password"
+              autoComplete="current-password"
               placeholder="Current password"
               required
             />
@@ -359,6 +377,8 @@ export default function AccountSecurityCard({ user }: AccountSecurityCardProps) 
               inputMode="numeric"
               value={disableMfaCode}
               onChange={(e) => setDisableMfaCode(e.target.value)}
+              aria-label="Current authenticator code"
+              autoComplete="one-time-code"
               placeholder="Current 6-digit code"
               maxLength={6}
               required

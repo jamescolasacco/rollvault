@@ -104,7 +104,7 @@ export async function sendPasswordResetEmail({
   resetLink: string;
 }) {
   const subject = `${APP_NAME} password reset`;
-  const text = `Reset your ${APP_NAME} password using this link: ${resetLink}. This link expires in 30 minutes.`;
+  const text = `Reset your ${APP_NAME} password using the link below. It expires in 30 minutes.\n\n${resetLink}`;
   const html = `<p>Reset your <strong>${APP_NAME}</strong> password:</p><p><a href="${resetLink}">${resetLink}</a></p><p>This link expires in 30 minutes.</p>`;
 
   await sendEmail({ to: toEmail, subject, text, html });
@@ -118,7 +118,7 @@ export async function sendEmailChangeConfirmationEmail({
   confirmationLink: string;
 }) {
   const subject = `${APP_NAME} confirm your new email address`;
-  const text = `Confirm your new ${APP_NAME} email address by opening this link: ${confirmationLink}. This link expires in 60 minutes.`;
+  const text = `Confirm your new ${APP_NAME} email address using the link below. It expires in 60 minutes.\n\n${confirmationLink}`;
   const html = `<p>Confirm your new <strong>${APP_NAME}</strong> email address:</p><p><a href="${confirmationLink}">${confirmationLink}</a></p><p>This link expires in 60 minutes.</p>`;
 
   await sendEmail({ to: toEmail, subject, text, html });
