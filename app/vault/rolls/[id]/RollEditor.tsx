@@ -46,6 +46,7 @@ export function RollEditor({
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [pinned, setPinned] = React.useState(initialPinned);
   const [pinning, setPinning] = React.useState(false);
+  const [uploading, setUploading] = React.useState(false);
 
   const togglePin = async () => {
     if (!roll.showOnProfile && !pinned) {
@@ -83,6 +84,8 @@ export function RollEditor({
   };
 
   const frameCount = photos.length;
+  const nextOrderIndex =
+    photos.reduce((max, photo) => Math.max(max, photo.orderIndex), -1) + 1;
 
   return (
     <div className="space-y-8">
@@ -150,14 +153,26 @@ export function RollEditor({
         </div>
       </div>
 
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
+      {/* grid-cols-1 is minmax(0, 1fr). Without an explicit track the column
+          is `auto`, which never shrinks below its widest unbreakable content:
+          one long caption or filename (truncated, so nowrap) pushed the whole
+          editor past a phone's width. */}
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
         <div className="lg:sticky lg:top-24 lg:self-start">
           <FrameUploader
             rollId={roll.id}
+            nextOrderIndex={nextOrderIndex}
             disabled={Boolean(uploadLockMessage)}
             disabledMessage={uploadLockMessage ?? undefined}
+            onActiveChange={setUploading}
+            // Frames arrive in completion order; slot each one into place by
+            // the position the server stored it at.
             onUploaded={(photo) =>
-              setPhotos((current) => [...current, photo as EditorPhoto])
+              setPhotos((current) =>
+                [...current, photo as EditorPhoto].sort(
+                  (a, b) => a.orderIndex - b.orderIndex
+                )
+              )
             }
           />
         </div>
@@ -170,7 +185,11 @@ export function RollEditor({
             </span>
           </div>
 
-          <FrameList photos={photos} onChange={setPhotos} />
+          <FrameList
+            photos={photos}
+            onChange={setPhotos}
+            reorderLocked={uploading}
+          />
         </div>
       </div>
 

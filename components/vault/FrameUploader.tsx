@@ -11,6 +11,15 @@ import { Tooltip } from "@/components/ui/Tooltip";
 /** How many files are in flight at once. */
 const CONCURRENCY = 3;
 
+/**
+ * Natural filename order, so scan_2 sorts before scan_10. Lab scans are
+ * numbered, and neither a file picker nor a Finder drag promises any order.
+ */
+const byFilename = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: "base",
+});
+
 type Status = "queued" | "uploading" | "done" | "error";
 
 interface QueueItem {
@@ -19,6 +28,8 @@ interface QueueItem {
   previewUrl: string;
   status: Status;
   progress: number;
+  /** The roll position this file was given when it was queued. */
+  orderIndex: number;
   error?: string;
 }
 
@@ -30,21 +41,44 @@ interface QueueItem {
  * one unreadable file failed all fifty. Each file is now its own request, so
  * progress is real (XHR reports upload events; fetch cannot) and a failure is
  * isolated and retryable.
+ *
+ * Files go up several at a time, so they finish in whatever order their size
+ * and the network decide. Each one is therefore given its roll position when
+ * it is queued, and the server stores it there rather than wherever the
+ * frame happened to land.
  */
 export function FrameUploader({
   rollId,
+  nextOrderIndex,
   onUploaded,
+  onActiveChange,
   disabled = false,
   disabledMessage,
 }: {
   rollId: string;
+  /** One past the highest orderIndex the roll currently has. */
+  nextOrderIndex: number;
   onUploaded: (photo: unknown) => void;
+  /** True while any file is queued or uploading. */
+  onActiveChange?: (active: boolean) => void;
   disabled?: boolean;
   disabledMessage?: string;
 }) {
   const [queue, setQueue] = React.useState<QueueItem[]>([]);
   const [dragging, setDragging] = React.useState(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
+
+  // Positions already handed to batches still in flight. A second drop made
+  // before the first finishes starts after the first's frames, not on top of
+  // them: the roll's own frame list doesn't include those frames yet.
+  const reservedUntil = React.useRef(0);
+
+  const active = queue.some(
+    (item) => item.status === "queued" || item.status === "uploading"
+  );
+  React.useEffect(() => {
+    onActiveChange?.(active);
+  }, [active, onActiveChange]);
 
   const previews = React.useRef(new Set<string>());
   React.useEffect(() => {
@@ -71,6 +105,7 @@ export function FrameUploader({
       new Promise<boolean>((resolve) => {
         const body = new FormData();
         body.append("rollId", rollId);
+        body.append("orderIndex", String(item.orderIndex));
         body.append("file", item.file);
 
         const xhr = new XMLHttpRequest();
@@ -179,19 +214,27 @@ export function FrameUploader({
       }
       if (images.length === 0) return;
 
+      images.sort((a, b) => byFilename.compare(a.name, b.name));
+
+      // The batch takes the next run of positions after everything the roll
+      // already has, in filename order.
+      const base = Math.max(nextOrderIndex, reservedUntil.current);
+      reservedUntil.current = base + images.length;
+
       const items: QueueItem[] = images.map((file, i) => ({
         localId: `${Date.now()}-${i}-${file.name}`,
         file,
         previewUrl: URL.createObjectURL(file),
         status: "queued",
         progress: 0,
+        orderIndex: base + i,
       }));
 
       items.forEach(item => previews.current.add(item.previewUrl));
       setQueue((current) => [...current, ...items]);
       void runQueue(items);
     },
-    [disabled, runQueue]
+    [disabled, nextOrderIndex, runQueue]
   );
 
   const retry = (localId: string) => {

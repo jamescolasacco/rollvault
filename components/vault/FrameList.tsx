@@ -27,15 +27,23 @@ export interface EditorPhoto extends GalleryPhoto {
 export function FrameList({
   photos,
   onChange,
+  reorderLocked = false,
 }: {
   photos: EditorPhoto[];
   onChange: React.Dispatch<React.SetStateAction<EditorPhoto[]>>;
+  /**
+   * Set while uploads are in flight. Their frames were given positions when
+   * they were queued, and a reorder renumbers only the frames already here,
+   * so it could hand one of those positions to a different frame.
+   */
+  reorderLocked?: boolean;
 }) {
   const { confirm, confirmDialog } = useConfirm();
   const [selection, setSelected] = React.useState<Set<string>>(new Set());
   const [lastClicked, setLastClicked] = React.useState<string | null>(null);
   const selected = new Set(photos.filter(p => selection.has(p.id)).map(p => p.id));
   const [ordering, setOrdering] = React.useState(false);
+  const locked = ordering || reorderLocked;
 
   const toggleSelect = (id: string, shiftKey: boolean) => {
     setSelected((current) => {
@@ -82,7 +90,7 @@ export function FrameList({
     source: { index: number };
     destination?: { index: number } | null;
   }) => {
-    if (ordering || !result.destination || result.destination.index === result.source.index) {
+    if (locked || !result.destination || result.destination.index === result.source.index) {
       return;
     }
 
@@ -200,7 +208,7 @@ export function FrameList({
               className="flex flex-col gap-2"
             >
               {photos.map((photo, index) => (
-                <Draggable key={photo.id} draggableId={photo.id} index={index} isDragDisabled={ordering}>
+                <Draggable key={photo.id} draggableId={photo.id} index={index} isDragDisabled={locked}>
                   {(draggable, snapshot) => (
                     <div
                       ref={draggable.innerRef}
@@ -216,8 +224,8 @@ export function FrameList({
                         onToggleSelect={(shiftKey) =>
                           toggleSelect(photo.id, shiftKey)
                         }
-                        moveUp={!ordering && index > 0 ? () => handleDragEnd({ source: { index }, destination: { index: index - 1 } }) : undefined}
-                        moveDown={!ordering && index < photos.length - 1 ? () => handleDragEnd({ source: { index }, destination: { index: index + 1 } }) : undefined}
+                        moveUp={!locked && index > 0 ? () => handleDragEnd({ source: { index }, destination: { index: index - 1 } }) : undefined}
+                        moveDown={!locked && index < photos.length - 1 ? () => handleDragEnd({ source: { index }, destination: { index: index + 1 } }) : undefined}
                         dragHandleProps={draggable.dragHandleProps}
                         onCaptionSaved={(caption) =>
                           onChange(

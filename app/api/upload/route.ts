@@ -7,6 +7,9 @@ import { buildUploadVerificationMessage } from "@/lib/uploadVerification";
 
 const FREE_TIER_PHOTO_LIMIT = 1000;
 
+/** orderIndex is a Prisma Int: 32-bit signed. */
+const MAX_ORDER_INDEX = 2_147_483_647;
+
 /**
  * Single-file upload.
  *
@@ -26,12 +29,27 @@ export async function POST(req: Request) {
     const formData = await req.formData();
     const rollId = formData.get("rollId");
     const file = formData.get("file");
+    const requestedIndexField = formData.get("orderIndex");
 
     if (typeof rollId !== "string" || !rollId) {
       return NextResponse.json({ error: "Missing rollId" }, { status: 400 });
     }
     if (!(file instanceof File)) {
       return NextResponse.json({ error: "Missing file" }, { status: 400 });
+    }
+
+    // Optional: the position the client queued this file for. Without it the
+    // frame is appended, which is what older clients expect.
+    let requestedIndex: number | null = null;
+    if (requestedIndexField !== null) {
+      const parsed =
+        typeof requestedIndexField === "string" && /^\d+$/.test(requestedIndexField)
+          ? Number(requestedIndexField)
+          : NaN;
+      if (!Number.isSafeInteger(parsed) || parsed > MAX_ORDER_INDEX) {
+        return NextResponse.json({ error: "Invalid orderIndex" }, { status: 400 });
+      }
+      requestedIndex = parsed;
     }
 
     const validationError = validateUploadFile(file);
@@ -85,16 +103,30 @@ export async function POST(req: Request) {
     }
 
     // Order is assigned inside a transaction rather than read-then-write,
-    // because the client uploads several files concurrently and a plain
-    // max()+1 would hand the same index to two of them.
+    // because the client uploads several files concurrently and two of them
+    // must never end up with the same index.
+    //
+    // The client sends the position each file was queued for, so a batch
+    // keeps its filename order however the uploads finish. That position is
+    // used only while it is free. If something already holds it (a tab with
+    // a stale frame list, say), the frame is appended instead, as every
+    // upload was before, rather than stored as a duplicate.
     const photo = await prisma.$transaction(async (tx) => {
       if (roll.user.tier === "FREE" && await tx.photo.count({ where: { roll: { userId: roll.userId } } }) >= FREE_TIER_PHOTO_LIMIT) return null;
       await tx.roll.update({ where: { id: rollId }, data: { updatedAt: new Date() } });
-      const last = await tx.photo.findFirst({
-        where: { rollId },
-        orderBy: { orderIndex: "desc" },
-        select: { orderIndex: true },
-      });
+
+      let orderIndex = requestedIndex;
+      if (
+        orderIndex === null ||
+        (await tx.photo.count({ where: { rollId, orderIndex } })) > 0
+      ) {
+        const last = await tx.photo.findFirst({
+          where: { rollId },
+          orderBy: { orderIndex: "desc" },
+          select: { orderIndex: true },
+        });
+        orderIndex = (last?.orderIndex ?? -1) + 1;
+      }
 
       return tx.photo.create({
         data: {
@@ -105,7 +137,7 @@ export async function POST(req: Request) {
           width: processed.width,
           height: processed.height,
           blurDataUrl: processed.blurDataUrl,
-          orderIndex: (last?.orderIndex ?? -1) + 1,
+          orderIndex,
         },
       });
     }).catch(async error => {
