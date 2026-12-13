@@ -8,20 +8,29 @@ const empty: Result = { kind: "empty", names: [] };
 // Splitting only at spaces in the query keeps "C35" distinct from "C 35".
 function words(text: string) {
   return text.normalize("NFKD").toLowerCase().replace(/\p{M}/gu, "")
+    // Accept alternate spellings, spacing and a focal length attached to the brand.
+    .replace(/\bseven(?=[\s-]*art)/g, "7")
+    .replace(/\b(7|tt)[\s-]+(?=art)/g, "$1")
+    .replace(/\b7artisans?/g, "7artisans ")
+    .replace(/\bttartisans?/g, "ttartisan ")
+    .replace(/\bsuper\s*35\b/g, "s35")
     .replace(/ƒ/g, "f").replace(/(\d),(?=\d)/g, "$1.")
     .replace(/\b1\s*:\s*(?=\d)/g, "f")
     .replace(/(\d)\s+mm\b/g, "$1mm")
+    .replace(/(\d)(?=[ft](?:\/?\d|\b))/g, "$1 ")
     .replace(/(\d)\/(?=\d)/g, "$1 ")
     .replace(/\.(?!\d)|[^\p{L}\p{N}.\s]/gu, "")
     .split(/\s+/).filter(Boolean);
 }
 
 function index(name: string, aliases: string[] = []): Lens {
+  if (/\dmm T\d/i.test(name)) aliases = [...aliases, "cinema"];
   const labels = [name, ...aliases].map((label) => words(label).join(""));
   const prefixes = [name, ...aliases].flatMap((label) => {
     // Start at word and number boundaries, including the 50 in FD50 and 1.8 in f/1.8.
     const parts = words(label.replace(/[-–]/g, " ")).flatMap((word) =>
-      word.match(/[\p{L}]+|\d+(?:\.\d+)?/gu) ?? []);
+      // A Super 35 format designation isn't a 35mm focal length.
+      word.match(/s35\b|[\p{L}]+|\d+(?:\.\d+)?/gu) ?? []);
     return parts.map((_, i) => parts.slice(i).join(""));
   });
   return { name, compact: labels[0], aliases: labels.slice(1), prefixes };
@@ -45,16 +54,18 @@ export function buildLensSearch(history: string[]) {
     const saved = recent.filter(matches);
     if (saved.length) return { kind: "recent", names: saved.map((lens) => lens.name) };
 
-    if (compact.replaceAll(".", "").length < 3) return empty;
+    const length = compact.replaceAll(".", "").length;
+    if (length < 3) return empty;
     models ??= rows.map(([name, , ...extra]) => index(name, extra));
     const hits = models.filter(matches);
     if (!hits.length) return empty;
-    const exact = hits.filter((lens) => lens.compact === compact);
-    if (exact.length) return { kind: "catalog", names: exact.map((lens) => lens.name) };
-    if (hits.length > 24) return { kind: "narrow", names: [] };
+    // Keep short, broad searches quiet, but let someone page through a smaller
+    // brand's catalog even when that maker has more than 24 lenses.
+    if (hits.length > 150 || (hits.length > 24 && length < 5)) return { kind: "narrow", names: [] };
 
     // For "FD 50", prefer a 50mm prime over a 500mm or 28–50mm zoom.
     const score = (lens: Lens) => {
+      if (lens.compact === compact) return 5;
       if (lens.aliases.includes(compact)) return 4;
       if (lens.prefixes.some((p) => p.startsWith(compact + "mm"))) return 3;
       if (lens.prefixes.some((p) => p.startsWith(compact))) return 2;

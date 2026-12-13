@@ -21,6 +21,8 @@ RollVault is a beautiful, minimalist digital archive for analog photographers. O
 The lens field shows your most recently used lenses first. While any recent entry matches,
 only those matches appear. Once you type three letters or digits with no match in your history,
 RollVault looks for model names locally. Add a focal length or aperture to narrow broad searches.
+For example, `7artisan` finds 7Artisans photo and cine lenses, `7 artisans 35 t1.5` finds
+the Dream 35mm T1.5 and `ttartisan 35 f1.4` finds the separate TTArtisan models.
 You can always save your own text, including a custom lens or an unbranded focal length.
 
 The [lens catalog](lib/filmLenses.json) records each model's name, a zero-based index into

@@ -46,22 +46,56 @@ test("model codes, aliases, shorthand, numbers and accents narrow real film lens
   }
 });
 
+test("7Artisans and TTArtisan searches support variant spellings and still and cine models", () => {
+  const search = buildLensSearch([]);
+  const dream = "7Artisans Dream 35mm T1.5";
+  for (const query of ["7artisan", "7artisans", "7 artisans", "seven artisan", "7-artisans"]) {
+    const result = search(query);
+    assert.equal(result.kind, "catalog", query);
+    assert.ok(result.names.includes(dream));
+    assert.ok(result.names.includes("7Artisans M 50mm f/1.1"));
+    assert.ok(result.names.every((name) => name.startsWith("7Artisans ")));
+  }
+  for (const query of ["7artisan35t1.5", "7 artisans 35 1.5", "35mm t/1.5 rf", "dream 35", "7a 35 cine"]) {
+    assert.ok(search(query).names.includes(dream), query);
+  }
+  assert.ok(search("7artisan 35mm f1.2").names.includes("7Artisans 35mm f/1.2 II"));
+  assert.deepEqual(search("7artisans 35 t1.05").names, ["7Artisans Vision 35mm T1.05"]);
+  assert.ok(search("7artisans 35").names.every((name) => name.includes(" 35mm ")));
+  assert.deepEqual(search("tt artisans"), search("TTArtisan"));
+  assert.ok(search("ttartisan 35 1.4").names.includes("TTArtisan 35mm f/1.4 APS-C"));
+  for (const brand of ["TTArtisan", "Meike", "Laowa", "Sirui", "Viltrox", "Brightin Star", "Pergear", "Thypoch"]) {
+    assert.equal(search(brand).kind, "catalog", brand);
+  }
+});
+
+test("only saved lenses show until the brand and model search stops matching them", () => {
+  const saved = "7Artisans Hope 50mm T2.1";
+  const search = buildLensSearch([saved]);
+  assert.deepEqual(search("seven artisans"), { kind: "recent", names: [saved] });
+  assert.deepEqual(search("7artisan super 35"), { kind: "recent", names: [saved] });
+  assert.equal(search("7artisan 35").kind, "catalog");
+  assert.deepEqual(search("7artisan 35 T1.5").names, ["7Artisans Dream 35mm T1.5"]);
+  assert.equal(search("TTArtisans").kind, "catalog");
+  assert.deepEqual(search("").names, [saved]);
+});
+
 test("catalog names are unique, sourced, searchable and fit new and edited rolls", () => {
   const search = buildLensSearch([]);
   const names = new Set<string>();
-  assert.ok(catalog.lenses.length > 2000);
+  assert.ok(catalog.lenses.length > 3000);
   for (const [name, source, ...aliases] of catalog.lenses) {
     assert.equal(typeof source, "number");
     assert.match(catalog.sources[Number(source)], /^https?:\/\//);
     assert.ok(aliases.every((a) => typeof a === "string" && a.trim()));
     assert.ok(typeof name === "string" && name.trim() === name && name.length <= 80);
-    assert.match(name, /\dmm f\/\d/);
+    assert.match(name, /\dmm (?:f\/|T)\d/);
     const key = name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
     assert.ok(!names.has(key), name);
     names.add(key);
-    assert.ok(search(name).names.includes(name), name);
+    assert.equal(search(name).names[0], name);
   }
-  for (const lens of ["Konica Hexanon 38mm f/2.8 (C35)", "my custom lens", "50mm f/1.4"]) {
+  for (const lens of ["7Artisans Dream 35mm T1.5", "Konica Hexanon 38mm f/2.8 (C35)", "my custom lens", "50mm f/1.4"]) {
     const form = new FormData();
     form.set("title", "My roll");
     form.set("lens", lens);
