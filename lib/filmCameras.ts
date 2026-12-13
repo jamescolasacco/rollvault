@@ -1,3 +1,5 @@
+import archive from "./filmCameraArchive.json";
+
 // A tuple lists the display model first, then regional names for the same body.
 // Keep variants with different features separate (e.g. AE-1 vs AE-1 Program).
 type Model = string | [string, ...string[]];
@@ -159,11 +161,6 @@ export const filmCameras: { name: string; aliases?: string[] }[] = [
     "FX-7", "FR", "FR I", "FR II", "TL Electro X", "Mat-124G", "Mat-124", "Mat", "A", "D",
     "635", "44", "44 LM",
   ]),
-  ...models("Ricoh", [
-    "GR1", "GR1s", "GR1v", "GR10", "GR21", "R1", "R1s", "R10", "FF-1", "FF-3 AF",
-    "FF-9", "FF-90", "500G", "500GX", "Auto Half", "Auto Half E", "Auto Half SE",
-    "KR-5", "KR-5 Super", "KR-10", "KR-10 Super", "XR-1", "XR-2", "XR-7", "XR-P",
-  ]),
   ...models("Voigtländer", [
     "Bessa R", "Bessa R2", "Bessa R2A", "Bessa R2M", "Bessa R3A", "Bessa R3M",
     "Bessa R4A", "Bessa R4M", "Bessa L", "Bessa T", "Bessa II", "Vito B", "Vito CLR",
@@ -240,4 +237,7 @@ export const filmCameras: { name: string; aliases?: string[] }[] = [
     "Mini 50S", "Mini 70", "Mini 90 Neo Classic", "Mini 99", "Square SQ1", "Square SQ6",
     "Square SQ40", "Wide 100", "Wide 200", "Wide 210", "Wide 300", "Wide 400",
   ]),
+  // Preserve the common starting points above, then add the sourced model list.
+  ...(archive.cameras as [string, number, ...string[]][]).map(([name, , ...aliases]) =>
+    aliases.length ? { name, aliases } : { name }),
 ];

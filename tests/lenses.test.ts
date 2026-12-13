@@ -23,11 +23,29 @@ test("an empty lens history never opens the full catalog and broad terms require
   for (const q of ["", " ", "-", " ... ", "a", "FD", "35", "c..y", "no such model"]) {
     assert.deepEqual(search(q), { kind: "empty", names: [] });
   }
-  assert.equal(search("canon").kind, "narrow");
+  assert.equal(search("can").kind, "narrow");
+  assert.equal(search("canon").kind, "catalog");
   assert.equal(search("50mm").kind, "narrow");
   assert.equal(search("fd 50").names[0], "Canon FD 50mm f/1.4");
   assert.ok(search("Canon EF 50 1.8").names.includes("Canon EF 50mm f/1.8 STM"));
   assert.ok(search("c35").names.includes("Konica Hexanon 38mm f/2.8 (C35)"));
+});
+
+test("large brands remain searchable and Ricoh results respect recently used lenses", () => {
+  const search = buildLensSearch([]);
+  const xr = "Ricoh XR Rikenon 50mm f/1.7";
+  const gr = "Ricoh GR 28mm f/2.8 (GR1)";
+  assert.ok(search("ricoh").names.length > 200);
+  assert.ok(search("ricoh").names.slice(0, 3).includes(xr));
+  assert.ok(search("sony").names.length > 50);
+  for (const q of ["ricoh xr 50", "xr50 1.7", "rikenon 50 1.7", "ricoh 50mm f/1.7"]) {
+    assert.ok(search(q).names.includes(xr), q);
+  }
+  assert.equal(search("gr1s").names[0], gr);
+  assert.ok(search("rikenon p 55").names.includes("Ricoh Rikenon P 55mm f/1.2"));
+  const recent = buildLensSearch([gr]);
+  assert.deepEqual(recent("ricoh"), { kind: "recent", names: [gr] });
+  assert.equal(recent("ricoh xr 50 1.7").names[0], xr);
 });
 
 test("model codes, aliases, shorthand, numbers and accents narrow real film lenses", () => {
@@ -83,7 +101,7 @@ test("only saved lenses show until the brand and model search stops matching the
 test("catalog names are unique, sourced, searchable and fit new and edited rolls", () => {
   const search = buildLensSearch([]);
   const names = new Set<string>();
-  assert.ok(catalog.lenses.length > 3000);
+  assert.ok(catalog.lenses.length > 6500);
   for (const [name, source, ...aliases] of catalog.lenses) {
     assert.equal(typeof source, "number");
     assert.match(catalog.sources[Number(source)], /^https?:\/\//);

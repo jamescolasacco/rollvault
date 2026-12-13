@@ -9,7 +9,7 @@ import {
   type DraggableProvidedDragHandleProps,
 } from "@hello-pangea/dnd";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowDown, ArrowUp, Check, GripVertical, Images, Loader2, Pencil, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, GripVertical, Images, Pencil, Trash2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { imageSrc } from "@/lib/imageUrl";
 import { MAX_BULK_DELETE } from "@/lib/uploadLimits";
@@ -20,6 +20,7 @@ import { Tooltip } from "@/components/ui/Tooltip";
 import { toast } from "@/components/ui/Toast";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import type { GalleryPhoto } from "@/components/gallery/types";
+import { CaptionDialog } from "./CaptionDialog";
 
 export interface EditorPhoto extends GalleryPhoto {
   orderIndex: number;
@@ -304,46 +305,6 @@ function FrameRow({
   onDelete?: () => void;
 }) {
   const [editing, setEditing] = React.useState(false);
-  const [caption, setCaption] = React.useState(photo.caption ?? "");
-  const [saving, setSaving] = React.useState(false);
-  const [saveFailed, setSaveFailed] = React.useState(false);
-  const captionButton = React.useRef<HTMLButtonElement>(null);
-  const captionInput = React.useRef<HTMLInputElement>(null);
-  const closing = React.useRef(false);
-
-  const finishEdit = (returnFocus: boolean) => {
-    closing.current = true;
-    const restoreFocus = returnFocus && document.activeElement === captionInput.current;
-    setEditing(false);
-    if (restoreFocus) requestAnimationFrame(() => captionButton.current?.focus());
-  };
-
-  const save = async (returnFocus: boolean) => {
-    if (saving || closing.current) return;
-    const trimmed = caption.trim();
-    if (trimmed === (photo.caption ?? "")) {
-      finishEdit(returnFocus);
-      return;
-    }
-
-    setSaveFailed(false);
-    setSaving(true);
-    try {
-      const res = await fetch(`/api/photos/${photo.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ caption: trimmed }),
-      });
-      if (!res.ok) throw new Error();
-      onCaptionSaved(trimmed || null);
-      finishEdit(returnFocus);
-    } catch {
-      setSaveFailed(true);
-      toast.error("Couldn't save that caption. Your draft is still here.");
-    } finally {
-      setSaving(false);
-    }
-  };
 
   return (
     <div
@@ -352,8 +313,7 @@ function FrameRow({
         selected
           ? "border-accent-line bg-accent-soft"
           : "border-line bg-surface-raised hover:border-line-strong",
-        dragging && "shadow-elev-3",
-        editing && "max-sm:flex-wrap"
+        dragging && "shadow-elev-3"
       )}
     >
       <div
@@ -406,64 +366,31 @@ function FrameRow({
         />
       </div>
 
-      <div className={cn("min-w-0 flex-1", editing && "max-sm:order-last max-sm:basis-full")}>
-        {editing ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              ref={captionInput}
-              autoFocus
-              aria-label={`Caption for frame ${index + 1}`}
-              value={caption}
-              readOnly={saving}
-              maxLength={300}
-              onChange={(event) => setCaption(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.nativeEvent.isComposing || saving) return;
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  void save(true);
-                }
-                if (event.key === "Escape") {
-                  event.preventDefault();
-                  finishEdit(true);
-                }
-              }}
-              onBlur={() => void save(false)}
-              placeholder="Add a caption…"
-              className="h-10 min-w-0 flex-1 rounded-md border border-line bg-surface-inset px-2.5 text-base text-text sm:text-sm"
-            />
-            {saving && (
-              <Loader2 aria-label="Saving caption" className="h-3.5 w-3.5 shrink-0 animate-spin text-text-faint" />
-            )}
-            {saveFailed && (
-              <p className="w-full text-xs text-critical" role="alert">
-                Unsaved caption. Press Enter or leave the field to retry.
-              </p>
-            )}
-          </div>
-        ) : (
-          <button
-            type="button"
-            ref={captionButton}
-            aria-label={`Edit caption for frame ${index + 1}${photo.caption ? `, ${photo.caption}` : ""}`}
-            onClick={() => {
-              closing.current = false;
-              setCaption(photo.caption ?? "");
-              setSaveFailed(false);
-              setEditing(true);
-            }}
-            className="group/caption flex min-h-10 w-full items-center gap-2 rounded py-1.5 text-left"
-          >
-            <span
-              className={cn(
-                "truncate text-sm",
-                photo.caption ? "text-text-muted" : "italic text-text-faint"
-              )}
-            >
-              {photo.caption || "Add a caption"}
-            </span>
-            <Pencil className="h-3 w-3 shrink-0 text-text-faint transition-opacity sm:opacity-0 group-hover/caption:opacity-100 group-focus-visible/caption:opacity-100" />
-          </button>
+      <div className="min-w-0 flex-1">
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-label={photo.caption
+            ? `Edit caption for frame ${index + 1}, ${photo.caption}`
+            : `Add caption for frame ${index + 1}`}
+          onClick={() => setEditing(true)}
+          className={cn(
+            "flex min-h-11 max-w-full items-center gap-1.5 rounded-md border border-line px-2 py-1.5 text-left text-[13px] text-text-muted transition-colors hover:border-line-strong hover:bg-surface-hover hover:text-text sm:px-3 sm:text-sm",
+            photo.caption ? "w-full justify-between" : "bg-surface-hover"
+          )}
+        >
+          <Pencil className={cn("size-3.5 shrink-0", !photo.caption && "max-[370px]:hidden")} />
+          <span className={photo.caption ? "flex-1 truncate" : undefined}>
+            {photo.caption || "Add caption"}
+          </span>
+        </button>
+        {editing && (
+          <CaptionDialog
+            photo={photo}
+            frame={index + 1}
+            onSaved={onCaptionSaved}
+            onClose={() => setEditing(false)}
+          />
         )}
       </div>
 

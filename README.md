@@ -10,24 +10,37 @@ RollVault is a beautiful, minimalist digital archive for analog photographers. O
 *   **Public Profiles:** A sleek public profile page where you can share your entire portfolio (`rollvault.io/u/username`).
 *   **Archives:** Organize your rolls into thematic collections (e.g., "Summer '23", "Portraits").
 *   **Drag & Drop Uploading:** Batch upload high-res scans with per-file progress and per-file retry.
+*   **Frame captions** — In the roll editor, choose **Add caption** or tap an existing caption to see the full frame above your text. Save with Enter or **Save caption**, or press Escape to cancel. Saving an empty caption clears it.
 *   **Film Metadata** — Search film stocks and cameras by name, model or shorthand as you create or edit a roll. Pick a stock to fill its ISO, reuse recent lenses and labs, or enter your own details. Search your vault by any of these fields.
 *   **Cover Customization:** Set custom cover images or let RollVault automatically select the first frame.
 *   **Live Vault Metrics:** Keep track of your total frames, rolls, and archives.
 *   **Command Palette:** ⌘K to jump to any roll or archive.
 *   **Account Security:** Email verification, optional authenticator app MFA (TOTP), password reset, and login via email or username.
 
-## Lens suggestions
+## Camera and lens suggestions
+
+Camera searches understand punctuation and alternate names. For instance, `xr10`, `ricoh xr 10`
+and `kr-10x` find the Ricoh XR-10. Its entry in the [camera archive](lib/filmCameraArchive.json)
+links to a scanned manual. The archive supplements the common models in [filmCameras.ts](lib/filmCameras.ts).
 
 The lens field shows your most recently used lenses first. While any recent entry matches,
 only those matches appear. Once you type three letters or digits with no match in your history,
-RollVault looks for model names locally. Add a focal length or aperture to narrow broad searches.
+RollVault looks for model names locally. Type a maker like `ricoh` to see three matches at a time,
+or include a focal length and aperture like `rikenon 50 1.7`. Fixed lenses include the camera name.
 For example, `7artisan` finds 7Artisans photo and cine lenses, `7 artisans 35 t1.5` finds
 the Dream 35mm T1.5 and `ttartisan 35 f1.4` finds the separate TTArtisan models.
 You can always save your own text, including a custom lens or an unbranded focal length.
 
-The [lens catalog](lib/filmLenses.json) records each model's name, a zero-based index into
-the sources list and any search aliases. References include manufacturer catalogs, historical
-lens tables, and the [CC0 Camera Gear Database](https://github.com/kapsikkum/camera-gear-database).
+The camera archive and [lens catalog](lib/filmLenses.json) record each model's name, a zero-based
+index into the file's sources list and any search aliases. Entries include regional variants and
+different editions of a model. References include [Ricoh's film camera archive](https://www.ricoh-imaging.co.jp/japan/products/ricoh-filmcamera/cameralist/index.html),
+[Butkus camera manuals](https://www.butkus.org/chinon/), [Collection Appareils](https://www.collection-appareils.fr/),
+[35mm.org](https://35mm.org/), [The Lens DB](https://thelensdb.com/), [ExifTool lens identification tables](https://github.com/exiftool/exiftool/tree/master/lib/Image/ExifTool)
+and the [CC0 Camera Gear Database](https://github.com/kapsikkum/camera-gear-database).
+
+Selected lens names and mount information were adapted from [Glass Bodies](https://glassbodies.com/)
+by [iwillpat](https://glassbodies.com/about/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+RollVault standardized model names and focal length units, added search aliases and removed duplicates.
 
 ## Film catalog
 

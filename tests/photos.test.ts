@@ -55,6 +55,7 @@ test("concurrent frames, retries, stale reorders, unlisting and legacy covers", 
     assert.equal(UPLOAD_DIR, resolve("public/uploads"));
     const { POST: upload } = await import("../app/api/upload/route");
     const { PATCH: reorder } = await import("../app/api/photos/reorder/route");
+    const { PATCH: caption } = await import("../app/api/photos/[id]/route");
     const { DELETE: bulk } = await import("../app/api/photos/bulk/route");
     const { DELETE: uncover } = await import("../app/api/rolls/[id]/cover/route");
     const { PATCH: save, DELETE: remove } = await import("../app/api/rolls/[id]/route");
@@ -99,6 +100,16 @@ test("concurrent frames, retries, stale reorders, unlisting and legacy covers", 
     };
     assert.equal((await reorder(request(order))).status, 200);
     assert.equal((await reorder(request(order))).status, 409);
+    // Editing a caption after a reorder should affect only the pictured frame.
+    const edit = (text: string) => caption(request({ caption: text }), params(first.id));
+    const savedCaption = (id: string) => prisma.photo.findUniqueOrThrow({ where: { id } }).then(p => p.caption);
+    assert.equal((await edit("  Boston at dusk  ")).status, 200);
+    assert.equal(await savedCaption(first.id), "Boston at dusk");
+    assert.equal(await savedCaption(second.id), null);
+    assert.equal((await edit("x".repeat(301))).status, 400);
+    assert.equal(await savedCaption(first.id), "Boston at dusk");
+    assert.equal((await edit(" ")).status, 200);
+    assert.equal(await savedCaption(first.id), null);
     assert.equal((await save(request({ showOnProfile: false }), context)).status, 200);
     assert.equal((await save(request({ showOnProfile: true, previousShowOnProfile: true }), context)).status, 409);
     assert.equal((await prisma.roll.findUniqueOrThrow({ where: { id: next.id } })).pinOrder, 1);

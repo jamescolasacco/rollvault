@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import test from "node:test";
 import { filmCameras } from "../lib/filmCameras";
+import archive from "../lib/filmCameraArchive.json";
 import { filmFormats, frameSizes } from "../lib/filmFormats";
 import { filmStocks } from "../lib/filmStocks";
 import { buildSuggestions, matchesRollSearch, recentMetadata } from "../lib/metadataSearch";
@@ -29,6 +30,26 @@ test("model numbers, regional names, film codes and box speeds are searchable", 
   assert.equal(cameras("lc-a")[0]?.name, "Lomo LC-A");
   assert.equal(cameras("lc-a+")[0]?.name, "Lomo LC-A+");
   assert.deepEqual(cameras("my handmade camera"), []);
+});
+
+test("Ricoh model codes and regional names stay distinct across the camera archive", () => {
+  const cameras = buildSuggestions(filmCameras, ["Ricoh XR-10M", "Ricoh KR-10"]);
+  for (const q of ["xr10", "xr-10", "xr 10", "ricoh xr 10", "Ricoh XR-10", "kr10x"]) {
+    assert.equal(cameras(q)[0].name, "Ricoh XR-10", q);
+  }
+  assert.equal(cameras("xr10m")[0].name, "Ricoh XR-10M");
+  assert.equal(cameras("kr10")[0].name, "Ricoh KR-10");
+  assert.equal(cameras("sears ks1000")[0].name, "Ricoh XR-1");
+  assert.equal(cameras("ricoh gr1")[0].name, "Ricoh GR1");
+  assert.ok(cameras("ricoh").length > 200);
+  assert.ok(filmCameras.length > 7000);
+  assert.equal(cameras("").length, filmCameras.length);
+  for (const [name, source, ...aliases] of archive.cameras) {
+    assert.ok(typeof name === "string" && name.trim() === name && name.length <= 80 && name);
+    assert.equal(typeof source, "number");
+    assert.match(archive.sources[Number(source)], /^https?:\/\//);
+    assert.ok(aliases.every((a) => typeof a === "string" && a.trim()));
+  }
 });
 
 test("film format suggestions recognize aliases and narrow the available frame sizes", () => {
