@@ -24,10 +24,10 @@ export default async function Home() {
       <main id="portfolio" tabIndex={-1} className="mx-auto my-auto grid w-full max-w-2xl grid-cols-1 items-center gap-8 py-9 sm:py-12 min-[900px]:max-w-none min-[900px]:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] min-[900px]:gap-10 lg:gap-14">
         <section>
           <h1 className="max-w-[13ch] text-balance font-serif text-[clamp(2.9rem,13.5vw,4rem)] leading-[1.01] tracking-[-0.045em] min-[900px]:text-[clamp(3.5rem,6.9vw,6.1rem)]">
-            A home for your <em className="whitespace-nowrap">film rolls.</em>
+            A home for your <em className="whitespace-nowrap">photos.</em>
           </h1>
           <p className="mt-5 max-w-sm text-pretty text-base leading-relaxed text-text-muted">
-            Keep your scans, captions and film stock together. Share a single roll or your whole portfolio with a link.
+            Organize film and digital photos into rolls. Share a single roll or your whole portfolio with a link.
           </p>
           <ButtonLink href={session ? "/vault" : "/register"} variant="primary" size="lg" className="mt-6">
             {session ? "Open your vault" : "Create a free vault"}

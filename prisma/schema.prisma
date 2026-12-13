@@ -44,9 +44,11 @@ model Roll {
   archives      Archive[]
   dateDeveloped DateTime?
 
-  // Film metadata. The vocabulary this audience actually thinks in — it
-  // previously had nowhere to live but unstructured prose in `description`.
-  // All optional: a roll is still valid with none of it filled in.
+  // Existing rolls stay on film. Digital capture dates and sensors are
+  // independent of development dates and physical film dimensions.
+  isDigital     Boolean   @default(false)
+  sensorFormat  String?
+  dateTaken     DateTime?
   filmStock     String?
   filmFormat    String?
   frameSize     String?

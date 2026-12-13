@@ -173,7 +173,7 @@ export function FrameList({
       <EmptyState
         icon={Images}
         title="Empty roll"
-        description="Choose Add frames to upload your scans. You can reorder them and add captions here."
+        description="Choose Add frames to upload your photos. You can reorder them and add captions here."
       />
     );
   }

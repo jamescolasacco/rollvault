@@ -1,12 +1,8 @@
 import type { Prisma } from "@prisma/client";
 
-export const ROLL_CARD_SELECT = {
-  id: true,
-  pinOrder: true,
-  slug: true,
-  title: true,
-  description: true,
-  coverImage: true,
+export const ROLL_METADATA_SELECT = {
+  isDigital: true,
+  sensorFormat: true,
   filmStock: true,
   filmFormat: true,
   frameSize: true,
@@ -14,6 +10,16 @@ export const ROLL_CARD_SELECT = {
   lens: true,
   iso: true,
   lab: true,
+} satisfies Prisma.RollSelect;
+
+export const ROLL_CARD_SELECT = {
+  id: true,
+  pinOrder: true,
+  slug: true,
+  title: true,
+  description: true,
+  coverImage: true,
+  ...ROLL_METADATA_SELECT,
   _count: { select: { photos: true } },
   photos: {
     take: 1,

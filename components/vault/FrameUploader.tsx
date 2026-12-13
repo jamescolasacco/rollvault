@@ -228,7 +228,7 @@ export function FrameUploader({
     })));
     const count = results.filter(Boolean).length;
     if (count > 0) {
-      toast.success(`${count} ${count === 1 ? "frame" : "frames"} developed`);
+      toast.success(`${count} ${count === 1 ? "frame" : "frames"} added`);
     }
   };
 
@@ -298,7 +298,7 @@ export function FrameUploader({
           disabled={disabled}
           accept={Array.from(ALLOWED_IMAGE_MIME_TYPES).join(",")}
           className="hidden"
-          aria-label="Choose scans to upload"
+          aria-label="Choose photos to upload"
           onChange={(event) => {
             accept(Array.from(event.target.files ?? []));
             event.target.value = "";
@@ -329,7 +329,7 @@ export function FrameUploader({
             <div>
               <p className="font-medium text-text">Add frames</p>
               <p className="mt-1 text-sm text-text-muted">
-                Drop scans here or browse files.
+                Drop photos here or browse files.
               </p>
               <p className="mt-1 text-xs text-text-faint">
                 {MAX_FILE_SIZE_BYTES / (1024 * 1024)} MB each · Sorted by filename

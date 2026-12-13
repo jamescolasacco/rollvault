@@ -1,3 +1,4 @@
+import { ROLL_METADATA_SELECT } from "@/lib/rollCardSelect";
 import { notFound } from "next/navigation";
 import { requireVaultSession } from "@/lib/vaultSession";
 import { prisma } from "@/lib/prisma";
@@ -34,16 +35,11 @@ export default async function RollEditorPage({
       title: true,
       description: true,
       dateDeveloped: true,
+      dateTaken: true,
       coverImage: true,
       showOnProfile: true,
       pinOrder: true,
-      filmStock: true,
-      filmFormat: true,
-      frameSize: true,
-      camera: true,
-      lens: true,
-      iso: true,
-      lab: true,
+      ...ROLL_METADATA_SELECT,
       user: { select: { username: true, emailVerified: true } },
       archives: { select: { id: true } },
       photos: {
@@ -84,6 +80,9 @@ export default async function RollEditorPage({
           : null,
         coverImage: roll.coverImage,
         showOnProfile: roll.showOnProfile,
+        isDigital: roll.isDigital,
+        sensorFormat: roll.sensorFormat,
+        dateTaken: roll.dateTaken?.toISOString().slice(0, 10) ?? null,
         filmStock: roll.filmStock,
         filmFormat: roll.filmFormat,
         frameSize: roll.frameSize,

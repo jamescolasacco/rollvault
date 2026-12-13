@@ -125,7 +125,7 @@ export default async function PublicProfilePage({
           <p className="mt-3 max-w-full whitespace-pre-line [overflow-wrap:anywhere] sm:max-w-md text-pretty text-[15px] leading-relaxed text-text-muted">
             {user.bio || (
               <span className="font-serif italic text-text-faint">
-                Analog photographer
+                Photographer
               </span>
             )}
           </p>
@@ -136,7 +136,7 @@ export default async function PublicProfilePage({
             <Reveal delay={0.1}>
               <EmptyState
                 icon={Film}
-                title="No rolls developed yet"
+                title="No rolls yet"
                 description="When this photographer publishes a roll, it will appear here."
               />
             </Reveal>

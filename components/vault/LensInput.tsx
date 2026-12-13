@@ -8,7 +8,9 @@ import { HistoryContext } from "./MetadataHistory";
 
 const pageSize = 3;
 
-export function LensInput({ value, onChange }: {
+export function LensInput({ value, onChange, digital, camera }: {
+  camera: string | null;
+  digital: boolean;
   value: string | null;
   onChange: (name: string) => void;
 }) {
@@ -16,7 +18,7 @@ export function LensInput({ value, onChange }: {
   const input = useRef<HTMLInputElement>(null);
   const choices = useRef<HTMLDivElement>(null);
   const { lens } = useContext(HistoryContext);
-  const search = useMemo(() => buildLensSearch(lens), [lens]);
+  const search = useMemo(() => buildLensSearch(lens, digital ? camera : null), [lens, digital, camera]);
   // null means closed. An empty query always opens on history, even on an edit.
   const [query, setQuery] = useState<string | null>(null);
   const [offset, setOffset] = useState(0);
@@ -79,7 +81,7 @@ export function LensInput({ value, onChange }: {
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
-          placeholder="Canon FD 50mm f/1.4"
+          placeholder={digital ? "Canon RF 50mm f/1.8" : "Canon FD 50mm f/1.4"}
           value={value ?? ""}
           aria-describedby={visible ? id + "-status" : undefined}
           onFocus={() => { if (query === null) show(""); }}

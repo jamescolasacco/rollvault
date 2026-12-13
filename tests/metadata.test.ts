@@ -184,6 +184,27 @@ test("creating and editing a roll persists free text and intentional ISO overrid
     const cleared = await patch({ filmFormat: null });
     assert.equal(cleared.filmFormat, null);
     assert.equal(cleared.frameSize, null);
+    assert.equal(saved.isDigital, false);
+    const camera = "Canon EOS R8";
+    const digital = await patch({ isDigital: true, previousIsDigital: false, camera,
+      sensorFormat: "Full frame", dateTaken: "2025-11-01" });
+    assert.equal(digital.isDigital, true);
+    assert.equal(digital.filmStock, null);
+    assert.equal(digital.dateDeveloped, null);
+    assert.equal(digital.lab, null);
+    assert.equal(digital.dateTaken?.toISOString().slice(0, 10), "2025-11-01");
+    for (const [fields, status] of [[{ previousIsDigital: false, isDigital: false }, 409], [{ filmStock: "Gold" }, 400]] as const) {
+      const response = await PATCH(new Request("http://localhost", {
+        method: "PATCH", body: JSON.stringify(fields),
+      }), { params: Promise.resolve({ id: saved.id }) });
+      assert.equal(response.status, status);
+    }
+    const renamed = await patch({ title: "Street" });
+    assert.equal(renamed.sensorFormat, "Full frame");
+    const film = await patch({ isDigital: false, filmFormat: "120" });
+    assert.equal(film.dateTaken, null);
+    assert.equal(film.sensorFormat, null);
+    assert.equal(film.filmFormat, "120");
   } finally {
     await prisma.$disconnect();
   }

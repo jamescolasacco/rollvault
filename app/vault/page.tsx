@@ -1,3 +1,4 @@
+import { ROLL_METADATA_SELECT } from "@/lib/rollCardSelect";
 import { requireVaultSession } from "@/lib/vaultSession";
 import { prisma } from "@/lib/prisma";
 import { Film, FolderHeart, Plus, ExternalLink } from "lucide-react";
@@ -37,13 +38,7 @@ export default async function VaultPage() {
           pinOrder: true,
           showOnProfile: true,
           archives: { where: { showOnProfile: false }, select: { id: true }, take: 1 },
-          filmStock: true,
-          filmFormat: true,
-          frameSize: true,
-          camera: true,
-          lens: true,
-          iso: true,
-          lab: true,
+          ...ROLL_METADATA_SELECT,
           _count: { select: { photos: true } },
           photos: {
             take: 1,
@@ -115,8 +110,8 @@ export default async function VaultPage() {
           <Reveal delay={0.1}>
             <EmptyState
               icon={Film}
-              title="No rolls developed yet"
-              description="Load your first roll, then drop your scans into it."
+              title="No rolls yet"
+              description="Create a film or digital roll, then add your photos."
               action={
                 <ButtonLink href="/vault/rolls/new" variant="primary">Load your first roll</ButtonLink>
               }

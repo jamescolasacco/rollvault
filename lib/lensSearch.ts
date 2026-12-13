@@ -19,6 +19,7 @@ function words(text: string) {
     .replace(/(\d)\s+mm\b/g, "$1mm")
     .replace(/(\d)(?=[ft](?:\/?\d|\b))/g, "$1 ")
     .replace(/(\d)[/+](?=\d)/g, "$1 ")
+    .replace(/([a-z])\.(?=\d)/g, "$1") // CP.3 and CP3
     .replace(/\.(?!\d)|[^\p{L}\p{N}.\s]/gu, "")
     .split(/\s+/).filter(Boolean);
 }
@@ -59,7 +60,20 @@ function buildIndex() {
 
 let catalogIndex: ReturnType<typeof buildIndex> | undefined;
 
-export function buildLensSearch(history: string[]) {
+// Prefer the camera's native system for ambiguous searches. Never filter by
+// mount here, since adapted and third-party lenses are common.
+function preferredSystem(camera: string) {
+  if (/^Canon (?:EOS )?R/i.test(camera)) return "canonrf";
+  if (/^Canon EOS M/i.test(camera)) return "canonefm";
+  if (/^Nikon Z/i.test(camera)) return "nikonnikkorz";
+  if (/^Fuji(?:film)? X-(?:T|H|E|M|A|S|Pro)/i.test(camera)) return "fujifilmfujinonxf";
+  if (/^Fuji(?:film)? GFX/i.test(camera)) return "fujifilmfujinongf";
+  if (/^Sony (?:a|α|Alpha )?(?:[179]\b|7[SRCO])/i.test(camera)) return "sonyfe";
+  if (/^Sony (?:a[3-6]\d{3}|NEX-|ZV-E10)/i.test(camera)) return "sonye";
+}
+
+export function buildLensSearch(history: string[], camera?: string | null) {
+  const system = preferredSystem(camera ?? "");
   // Keep private entries separate and preserve exactly what the photographer typed.
   const recent = history.map((name) => index(name, aliases.get(name)));
 
@@ -87,19 +101,25 @@ export function buildLensSearch(history: string[]) {
     if (!hits.length) return empty;
     // A complete brand should never disappear as its catalog grows. The UI
     // only shows three matches at once, even for makers with hundreds of lenses.
-    if (hits.length > 24 && length < 5 && !brands.has(compact)) return { kind: "narrow", names: [] };
+    const preferred = parts.includes("nikon") && parts.includes("z") ? "nikonnikkorz" : system;
+    const native = (lens: Lens) => preferred && lens.compact.startsWith(preferred);
+    const focalAndStop = parts.length === 2 && /^\d+$/.test(parts[0]) && /^\d+\.\d+$/.test(parts[1]);
+    if (hits.length > 24 && length < 5 && !brands.has(compact) && !(focalAndStop && hits.some(native))) {
+      return { kind: "narrow", names: [] };
+    }
 
     // Keep partial matches while typing, but an exact stop like f/2 should
     // outrank f/2.8 even if the latter has a shorter model name.
-    const stop = parts.find((part) => /^[ft]\d+(?:\.\d+)?$/.test(part));
+    const stop = focalAndStop ? "f" + parts[1] : parts.find((part) => /^[ft]\d+(?:\.\d+)?$/.test(part));
     const score = (lens: Lens) => {
-      if (lens.compact === compact) return 9;
-      if (lens.aliases.includes(compact)) return 8;
+      if (lens.compact === compact) return 20;
+      if (lens.aliases.includes(compact)) return 19;
       // Read the stop from the display name before punctuation is removed.
       // Otherwise "f/2.8 (35 Flex)" looks like "f2.835" in the compact index.
       const aperture = stop && lens.name.match(/\dmm ([fT])\/?(\d+(?:\.\d+)?)/i);
-      const bonus = aperture && aperture[1].toLowerCase() === stop[0]
-        && Number(aperture[2]) === Number(stop.slice(1)) ? 4 : 0;
+      const exactStop = aperture && aperture[1].toLowerCase() === stop[0]
+        && Number(aperture[2]) === Number(stop.slice(1));
+      const bonus = (exactStop ? 8 : 0) + (native(lens) ? 4 : 0);
       // For "FD 50", prefer a 50mm prime over a 500mm or 28–50mm zoom.
       if (lens.prefixes.some((p) => p.startsWith(compact + "mm"))) return bonus + 3;
       if (lens.prefixes.some((p) => p.startsWith(compact))) return bonus + 2;

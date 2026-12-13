@@ -132,3 +132,16 @@ test("catalog names are unique, sourced, searchable and fit new and edited rolls
     assert.deepEqual(parseRollDetails({ lens }), { data: { lens } });
   }
 });
+
+test("digital systems rank native lenses while preserving recent and adapted choices", () => {
+  const canon = buildLensSearch([], "Canon EOS R8");
+  assert.equal(canon("rf28 2.8").names[0], "Canon RF 28mm f/2.8 STM");
+  assert.equal(canon("canon 50mm f1.8").names[0], "Canon RF 50mm f/1.8 STM");
+  assert.equal(canon("50 1.8").names[0], "Canon RF 50mm f/1.8 STM");
+  assert.equal(canon("7artisan 35 t1.5").names[0], "7Artisans Dream 35mm T1.5");
+  assert.ok(canon("canon fd50").names.length);
+  assert.equal(buildLensSearch(["Canon EF 50mm f/1.8 STM"], "Canon EOS R8")("50 1.8").kind, "recent");
+  assert.equal(buildLensSearch([], "Sony a7 IV")("50 1.8").names[0], "Sony FE 50mm f/1.8");
+  assert.equal(buildLensSearch([], "Nikon Z6 III")("50 1.8").names[0], "Nikon Nikkor Z 50mm f/1.8 S");
+  assert.match(buildLensSearch([], "Fujifilm X-T5")("35mm f1.4").names[0], /Fujinon XF/);
+});

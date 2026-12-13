@@ -1,3 +1,5 @@
+import { ROLL_METADATA_SELECT } from "@/lib/rollCardSelect";
+import { captureSummary } from "@/lib/capture";
 import type { Metadata } from "next";
 import { cache } from "react";
 import { notFound } from "next/navigation";
@@ -39,14 +41,9 @@ const getRoll = cache(async (username: string, slug: string) => {
       showOnProfile: true,
       archives: { where: { showOnProfile: false }, select: { id: true }, take: 1 },
       dateDeveloped: true,
+      dateTaken: true,
       createdAt: true,
-      filmStock: true,
-      filmFormat: true,
-      frameSize: true,
-      camera: true,
-      lens: true,
-      iso: true,
-      lab: true,
+      ...ROLL_METADATA_SELECT,
       photos: {
         orderBy: [{ orderIndex: "asc" }, { createdAt: "asc" }],
         select: PHOTO_FIELDS,
@@ -67,7 +64,7 @@ export async function generateMetadata({
 
   const description =
     roll.description ||
-    [roll.filmStock, roll.filmFormat, roll.frameSize, roll.camera].filter(Boolean).join(" · ") ||
+    [captureSummary(roll), roll.camera].filter(Boolean).join(" · ") ||
     `${roll.photos.length} ${roll.photos.length === 1 ? "frame" : "frames"} by @${username} on RollVault.`;
 
   const cover = roll.coverImage || (roll.photos[0] ? imageSrc(roll.photos[0], "display") : undefined);
@@ -101,7 +98,7 @@ export default async function PublicRollPage({
 
   if (!roll) notFound();
 
-  const developed = roll.dateDeveloped ?? roll.createdAt;
+  const rollDate = (roll.isDigital ? roll.dateTaken : roll.dateDeveloped) ?? roll.createdAt;
 
   return (
     // data-surface="gallery" flips the token layer: accent collapses to
@@ -129,8 +126,8 @@ export default async function PublicRollPage({
           <FilmMeta roll={roll} className="justify-center" />
           <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-text-faint sm:text-[11px]">
             {roll.photos.length} {roll.photos.length === 1 ? "frame" : "frames"} ·{" "}
-            <time dateTime={developed.toISOString()}>
-              {developed.toLocaleDateString("en-US", {
+            <time dateTime={rollDate.toISOString()}>
+              {rollDate.toLocaleDateString("en-US", {
                 month: "long",
                 year: "numeric",
                 timeZone: "UTC",
@@ -144,7 +141,7 @@ export default async function PublicRollPage({
         <div className="flex flex-1 items-center justify-center px-6 pb-16">
           <EmptyState
             icon={Film}
-            title="Roll not yet developed"
+            title="No frames yet"
             description="This roll has been loaded but no frames have been added to it."
             className="w-full max-w-md"
           />

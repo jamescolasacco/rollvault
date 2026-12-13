@@ -10,28 +10,36 @@ import { cn } from "@/lib/cn";
 
 const PAGE_SIZE = 20;
 
+// Only build an index once someone starts using this field.
+function lazySuggestions(...args: Parameters<typeof buildSuggestions>) {
+  let match: ReturnType<typeof buildSuggestions> | undefined;
+  return (query: string) => (match ??= buildSuggestions(...args))(query);
+}
+
 export function MetadataInput({
-  name, label, placeholder, value, catalog, onChange,
+  name, label, placeholder, value, catalog, onChange, action, onBlur,
 }: {
-  name: SuggestionField;
+  name: SuggestionField | "formatChoice";
   label: string;
   placeholder: string;
   value: string | null;
   catalog: CatalogEntry[];
   onChange: (text: string, selection?: CatalogEntry) => void;
+  action?: React.ReactNode;
+  onBlur?: () => void;
 }) {
   const id = useId();
   const listId = id + "-list";
   const anchor = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const recent = useContext(HistoryContext)[name];
+  const history = useContext(HistoryContext);
   const search = useMemo(() => {
-    // A previously used frame size may not fit the selected film format.
-    const history = name === "frameSize" ? recent.filter((s) => catalog.some((v) => v.name === s)) : recent;
-    return buildSuggestions(catalog, history, name);
-  }, [catalog, recent, name]);
-  const hasMenu = catalog.length > 0 || (name !== "frameSize" && recent.length > 0);
+    const recent = name === "formatChoice" ? [] : history[name] ?? [];
+    const compatible = name === "frameSize" ? recent.filter((s) => catalog.some((v) => v.name === s)) : recent;
+    return lazySuggestions(catalog, compatible, name);
+  }, [catalog, history, name]);
+  const hasMenu = catalog.length > 0 || (name !== "frameSize" && name !== "formatChoice" && history[name]?.length > 0);
   const [open, setOpen] = useState(false);
   const [browse, setBrowse] = useState(false);
   const [active, setActive] = useState(-1);
@@ -61,6 +69,7 @@ export function MetadataInput({
     <div className="min-w-0 space-y-1.5">
       <div className="flex items-center justify-between gap-2">
         <Label htmlFor={id}>{label}</Label>
+        {action}
         {name === "filmStock" && (
           <a
             href="/film-sources"
@@ -92,8 +101,15 @@ export function MetadataInput({
               aria-controls={expanded ? listId : undefined}
               aria-activedescendant={options[active] ? listId + active : undefined}
               value={value ?? ""}
-              onFocus={() => toggle(true)}
-              onClick={() => toggle(true)}
+              onBlur={onBlur}
+              onFocus={(event) => {
+                toggle(true);
+                if (name === "formatChoice" || name === "sensorFormat") {
+                  event.currentTarget.select();
+                  setBrowse(true);
+                }
+              }}
+              onClick={() => { if (!open) toggle(true); }}
               onChange={(event) => {
                 onChange(event.target.value);
                 toggle(true);
@@ -180,9 +196,15 @@ export function MetadataInput({
                   active === i && "bg-surface-active"
                 )}
               >
+                {item.ratio && (
+                  <span className="grid size-6 shrink-0 place-items-center" aria-hidden>
+                    <span className="rounded-[2px] border border-text-muted bg-surface-active"
+                      style={{ width: 22, height: Math.max(5, 22 / item.ratio) }} />
+                  </span>
+                )}
                 <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.name}</span>
                 {item.recent && <History size={14} className="shrink-0 text-text-faint" aria-label="Recently used" />}
-                {item.detail && <span className="text-xs text-text-muted">{item.detail}</span>}
+                {item.detail && <span className="max-w-[42%] text-right text-xs text-text-muted">{item.detail}</span>}
                 {item.iso && <span className="shrink-0 font-mono text-[11px] text-text-muted">ISO {item.iso}</span>}
               </div>
             ))}

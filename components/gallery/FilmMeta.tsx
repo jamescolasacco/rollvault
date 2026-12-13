@@ -1,9 +1,7 @@
+import { captureSummary, type Capture } from "@/lib/capture";
 import { cn } from "@/lib/cn";
 
-export interface FilmMetaFields {
-  filmStock?: string | null;
-  filmFormat?: string | null;
-  frameSize?: string | null;
+export interface FilmMetaFields extends Capture {
   camera?: string | null;
   lens?: string | null;
   iso?: number | null;
@@ -11,7 +9,7 @@ export interface FilmMetaFields {
 }
 
 /**
- * Film metadata, rendered as a quiet inline list.
+ * Capture details, rendered as a quiet inline list.
  *
  * Group the film and format so compact cards still show the camera.
  */
@@ -32,12 +30,12 @@ export function FilmMeta({
   // Ordered by what identifies a roll fastest, because dense cards truncate
   // to the first two. ISO carries its own prefix — a bare "400" beside
   // "Superia 400" reads as a duplicated stock name rather than a speed.
-  const film = [roll.filmStock, roll.filmFormat, roll.frameSize].filter(Boolean).join(" · ");
-  if (film) entries.push({ label: "Film", value: film });
+  const summary = captureSummary(roll);
+  if (summary) entries.push({ label: roll.isDigital ? "Capture" : "Film", value: summary });
   if (roll.camera) entries.push({ label: "Camera", value: roll.camera });
   if (roll.lens) entries.push({ label: "Lens", value: roll.lens });
   if (roll.iso) entries.push({ label: "Speed", value: `ISO ${roll.iso}` });
-  if (roll.lab) entries.push({ label: "Lab", value: roll.lab });
+  if (!roll.isDigital && roll.lab) entries.push({ label: "Lab", value: roll.lab });
 
   if (entries.length === 0) return null;
 

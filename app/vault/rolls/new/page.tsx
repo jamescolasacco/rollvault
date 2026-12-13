@@ -26,7 +26,7 @@ export default function NewRollPage() {
               Load a new roll
             </h1>
             <p className="mt-0.5 text-sm text-text-muted">
-              Only the title is required. Choose a suggestion or type your own details.
+              Film or digital. Only the title is required.
             </p>
           </div>
         </div>

@@ -27,7 +27,7 @@ export function GridToolbar({
           type="search"
           value={query}
           onChange={(event) => onQuery(event.target.value)}
-          placeholder={kind === "rolls" ? "Title, film, format, camera, ISO…" : "Search archives…"}
+          placeholder={kind === "rolls" ? "Title, camera, lens, format, ISO…" : "Search archives…"}
           aria-label={`Search ${kind}`}
           className="pl-9"
         />

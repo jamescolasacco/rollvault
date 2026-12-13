@@ -6,18 +6,26 @@ const fields = {
   filmStock: 80,
   filmFormat: 80,
   frameSize: 80,
+  sensorFormat: 80,
   camera: 80,
   lens: 80,
   lab: 80,
 } as const;
 
-type EditableFields = Pick<Roll, keyof typeof fields | "iso" | "dateDeveloped" | "showOnProfile">;
+type EditableFields = Pick<Roll, keyof typeof fields | "iso" | "dateDeveloped" | "dateTaken" | "isDigital" | "showOnProfile">;
 type RollPatch =
   | { error: string }
   | { data: Partial<EditableFields>; archiveIds?: string[] };
 
-export function parseNewRoll(form: FormData) {
+export function parseNewRoll(form: FormData):
+  | { error: string }
+  | { data: Partial<EditableFields> & { title: string } } {
+  const digital = form.get("isDigital");
+  if (digital !== null && digital !== "true" && digital !== "false") return { error: "Invalid roll type." };
   const parsed = parseRollDetails({
+    isDigital: digital === "true",
+    sensorFormat: form.get("sensorFormat"),
+    dateTaken: form.get("dateTaken"),
     title: form.get("title"),
     description: form.get("description"),
     filmStock: form.get("filmStock"),
@@ -36,7 +44,7 @@ export function parseNewRoll(form: FormData) {
   return { data: { title, ...rest } };
 }
 
-/** Missing fields are preserved. Only explicit nulls or empty text clear a field. */
+/** Missing fields are preserved except for fields excluded by an explicit medium choice. */
 export function parseRollDetails(body: unknown): RollPatch {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return { error: "Invalid roll details." };
@@ -79,18 +87,31 @@ export function parseRollDetails(body: unknown): RollPatch {
     }
   }
 
-  if (input.dateDeveloped !== undefined) {
-    const date = input.dateDeveloped;
-    if (date === null || date === "") data.dateDeveloped = null;
+  for (const field of ["dateDeveloped", "dateTaken"] as const) {
+    const date = input[field];
+    if (date === undefined) continue;
+    const error = field === "dateTaken" ? "Enter a valid capture date." : "Enter a valid development date.";
+    if (date === null || date === "") data[field] = null;
     else if (typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
       const parsed = new Date(date);
       // JavaScript silently moves e.g. February 30 into March.
       if (Number.isNaN(parsed.valueOf()) || parsed.toISOString().slice(0, 10) !== date) {
-        return { error: "Enter a valid development date." };
+        return { error };
       }
-      data.dateDeveloped = parsed;
+      data[field] = parsed;
     } else {
-      return { error: "Enter a valid development date." };
+      return { error };
+    }
+  }
+
+  if (input.isDigital !== undefined) {
+    if (typeof input.isDigital !== "boolean") return { error: "Invalid roll type." };
+    data.isDigital = input.isDigital;
+    if (data.isDigital) {
+      data.filmStock = data.filmFormat = data.frameSize = data.lab = null;
+      data.dateDeveloped = null;
+    } else {
+      data.sensorFormat = data.dateTaken = null;
     }
   }
 

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/Field";
 import { toast } from "@/components/ui/Toast";
+import { captureSummary } from "@/lib/capture";
 import { matchesRollSearch } from "@/lib/metadataSearch";
 
 type Choice = FilmMetaFields & {
@@ -131,9 +132,7 @@ export function ManageRolls({
                 <span className="min-w-0">
                   <span className="block text-sm font-medium [overflow-wrap:anywhere]">{roll.title}</span>
                   <span className="block text-xs text-text-muted [overflow-wrap:anywhere]">
-                    {roll.filmStock && `${roll.filmStock} · `}
-                    {roll.filmFormat && `${roll.filmFormat} · `}
-                    {roll.frameSize && `${roll.frameSize} · `}
+                    {captureSummary(roll) && `${captureSummary(roll)} · `}
                     {roll.camera && `${roll.camera} · `}
                     {needle && roll.lens && `${roll.lens} · `}
                     {needle && roll.iso && `ISO ${roll.iso} · `}

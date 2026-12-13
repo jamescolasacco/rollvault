@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "/",
     name: "RollVault",
     short_name: "RollVault",
-    description: "Organize your film rolls, keep track of scans and share your portfolio.",
+    description: "Organize film and digital photos into rolls and share your portfolio.",
     start_url: "/vault",
     // Keep sign-in and shared galleries inside the installed app.
     scope: "/",

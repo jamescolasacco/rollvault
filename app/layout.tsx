@@ -50,7 +50,7 @@ export const metadata: Metadata = {
     template: "%s · RollVault",
   },
   description:
-    "The digital vault for your film photography. Host, organise and share your developed rolls.",
+    "Organize and share film and digital photography, one roll at a time.",
   openGraph: {
     siteName: "RollVault",
     type: "website",

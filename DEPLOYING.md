@@ -9,6 +9,10 @@ Push the reviewed commits to [`main`](https://github.com/jamescolasacco/rollvaul
 Existing vaults upgrading from `23ca338` need two optional text columns on Roll.
 After backing up and stopping RollVault, run `npx --no-install prisma db execute --schema prisma/schema.prisma --file prisma/film-format.sql` once against the existing database before starting the new build. Verify both columns with `PRAGMA table_info("Roll")`. Skip this step on new databases created from the updated schema. No reset or backfill is needed. Older builds can safely ignore the new columns.
 
+## Digital rolls upgrade
+
+For an existing SQLite database with the film format columns, back up the database and uploads, stop RollVault, and apply [digital-rolls.sql](prisma/digital-rolls.sql) once with `npx --no-install prisma db execute --schema prisma/schema.prisma --file prisma/digital-rolls.sql`. Skip this step for databases created with the new schema. The transaction adds `isDigital` (defaults to false), `sensorFormat` and `dateTaken` to Roll. Verify the columns with `PRAGMA table_info("Roll")` and check existing roll counts before starting the updated build. Older builds can ignore the new columns.
+
 ## Prepare
 
 1. Identify the running service's working directory, Node version, database URL, uploads directory, and port. Do not print secrets into logs. A relative SQLite URL such as `file:./dev.db` resolves inside `prisma/`.

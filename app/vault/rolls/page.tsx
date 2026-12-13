@@ -1,3 +1,4 @@
+import { ROLL_METADATA_SELECT } from "@/lib/rollCardSelect";
 import { requireVaultSession } from "@/lib/vaultSession";
 import { prisma } from "@/lib/prisma";
 import { Film, Plus } from "lucide-react";
@@ -25,13 +26,8 @@ export default async function AllRollsPage() {
       updatedAt: true,
       createdAt: true,
       dateDeveloped: true,
-      filmStock: true,
-      filmFormat: true,
-      frameSize: true,
-      camera: true,
-      lens: true,
-      iso: true,
-      lab: true,
+      dateTaken: true,
+      ...ROLL_METADATA_SELECT,
       _count: { select: { photos: true } },
       photos: {
         take: 1,
@@ -50,7 +46,7 @@ export default async function AllRollsPage() {
           </h1>
           <p className="mt-1 text-sm text-text-muted">
             {rolls.length === 0
-              ? "Nothing developed yet."
+              ? "Your vault is empty."
               : `${rolls.length} ${rolls.length === 1 ? "roll" : "rolls"} in your vault.`}
           </p>
         </div>
@@ -66,8 +62,8 @@ export default async function AllRollsPage() {
         <Reveal delay={0.05}>
           <EmptyState
             icon={Film}
-            title="No rolls developed yet"
-            description="Load a roll to give your scans somewhere to live."
+            title="No rolls yet"
+            description="Start a film or digital roll for your photos."
             action={
               <ButtonLink href="/vault/rolls/new" variant="primary">Load your first roll</ButtonLink>
             }

@@ -134,3 +134,60 @@ export function frameKeywords(format?: string | null, size?: string | null): str
   }
   return [...new Set(terms)];
 }
+
+type FormatChoice = CatalogEntry & { filmFormat: string; frameSize: string | null };
+
+// Search one list, but save the physical film and exposure area separately.
+// Build aliases per pairing so "220 6x7" cannot select a 120 roll.
+export const formatChoices: FormatChoice[] = formats.flatMap((format) => {
+  const filmFormat = format.name;
+  const dimensions = frames.filter((f) => f.types.includes(filmFormat));
+  const common = [filmFormat, ...(format.aliases ?? [])].filter((a) => !a.endsWith(" frame"));
+  const choices: FormatChoice[] = dimensions.map((size) => {
+    const sizes = [size.name, ...size.sizes];
+    const [a, b] = size.sizes[0].split(" ")[0].split("×").map(Number);
+    const detail = size.detail.includes(" / ") || size.detail === filmFormat
+      ? format.detail : size.detail;
+    return {
+      name: filmFormat + " · " + size.name,
+      filmFormat, frameSize: size.name, detail,
+      ratio: a && b ? Math.max(a, b) / Math.min(a, b) : undefined,
+      aliases: [...common, ...sizes, ...(detail ? [detail] : []),
+        ...sizes.map((s) => filmFormat + " " + s)],
+    };
+  });
+  // Allow a roll with no known frame size. A sheet already includes its dimensions.
+  choices.push({
+    name: filmFormat, filmFormat, frameSize: null,
+    detail: dimensions.length ? "Format only" : format.detail,
+    aliases: common,
+  });
+  return choices;
+});
+
+const popular = ["35mm · 24×36 mm", "35mm · 18×24 mm", "120 · 6×4.5 cm", "120 · 6×6 cm",
+  "120 · 6×7 cm", "120 · 6×9 cm", "4×5 in", "Instax Mini · 62×46 mm"];
+const rank = (item: FormatChoice) => {
+  const i = popular.indexOf(item.name);
+  return i === -1 ? popular.length : i;
+};
+formatChoices.sort((a, b) => rank(a) - rank(b));
+
+const preset = new Map(formatChoices.map((choice) => [choice.name, choice]));
+const exactSize = new Map<string, FormatChoice>();
+for (const choice of formatChoices) {
+  for (const alias of choice.aliases ?? []) {
+    if (!exactSize.has(formatKey(alias))) exactSize.set(formatKey(alias), choice);
+  }
+}
+
+export function formatSelection(text: string) {
+  // Typing a format alone never assumes a gate. An explicitly selected pair
+  // or a dimension like "6x7" carries both values, including on form submit.
+  const format = resolveFormat(text);
+  const choice = preset.get(text) ?? (!format ? exactSize.get(formatKey(text)) : undefined);
+  return {
+    filmFormat: choice?.filmFormat ?? format?.name ?? (text || null),
+    frameSize: choice?.frameSize ?? null,
+  };
+}

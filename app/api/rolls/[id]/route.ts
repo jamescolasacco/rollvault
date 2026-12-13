@@ -35,10 +35,18 @@ export async function PATCH(
     return await prisma.$transaction(async (tx) => {
       const roll = await tx.roll.findUnique({
         where: { id, userId },
-        select: { showOnProfile: true, archives: { select: { id: true } } },
+        select: { isDigital: true, showOnProfile: true, archives: { select: { id: true } } },
       });
       if (!roll) {
         return NextResponse.json({ error: "Not found" }, { status: 404 });
+      }
+      if (body.previousIsDigital !== undefined && body.previousIsDigital !== roll.isDigital) {
+        return NextResponse.json({ error: "The roll type changed elsewhere. Refresh this roll and try again." }, { status: 409 });
+      }
+      if (data.isDigital === undefined && (roll.isDigital
+        ? data.filmStock || data.filmFormat || data.frameSize || data.lab || data.dateDeveloped
+        : data.sensorFormat || data.dateTaken)) {
+        return NextResponse.json({ error: "These details don’t match the roll type." }, { status: 400 });
       }
 
       // An older details dialog must never silently undo an unlisting or

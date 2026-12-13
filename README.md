@@ -1,8 +1,8 @@
 # RollVault
 
-RollVault is a beautiful, minimalist digital archive for analog photographers. Organize your developed film rolls, group them into archives, and share your photography portfolio through a cinematic horizontal film-strip interface — all in one place.
+RollVault organizes film and digital photos into rolls. Group your rolls into archives and share a single roll or your whole portfolio.
 
-> **RollVault is a free public service.** Sign up and start sharing your film photography today. The source code is open for transparency and community contributions.
+> **RollVault is a free public service.** Sign up and start sharing your photography today. The source code is open for transparency and community contributions.
 
 ## Features
 
@@ -11,13 +11,17 @@ RollVault is a beautiful, minimalist digital archive for analog photographers. O
 *   **Archives:** Organize your rolls into thematic collections (e.g., "Summer '23", "Portraits").
 *   **Drag & Drop Uploading:** Batch upload high-res scans with per-file progress and per-file retry.
 *   **Frame captions** — In the roll editor, choose **Add caption** or tap an existing caption to see the full frame above your text. Save with Enter or **Save caption**, or press Escape to cancel. Saving an empty caption clears it.
-*   **Film Metadata** — Search film stocks and cameras by name, model or shorthand as you create or edit a roll. Pick a stock to fill its ISO, reuse recent lenses and labs, or enter your own details. Search your vault by any of these fields.
+*   **Capture details** — Pick film or digital when creating or editing a roll. Search by camera, lens, stock, format or sensor. Type `film` or `digital` to find rolls by medium.
 *   **Cover Customization:** Set custom cover images or let RollVault automatically select the first frame.
 *   **Live Vault Metrics:** Keep track of your total frames, rolls, and archives.
 *   **Command Palette:** ⌘K to jump to any roll or archive.
 *   **Account Security:** Email verification, optional authenticator app MFA (TOTP), password reset, and login via email or username.
 
 ## Camera and lens suggestions
+
+Select a digital camera in either mode to switch to digital and fill in the sensor format when known. You can override it or leave it blank. Digital rolls use date taken. Film rolls use date developed. Switching modes keeps drafts until you save. Saving clears details specific to the other medium.
+
+The [digital camera catalog](lib/digitalCameras.json) stores a name, zero-based source index, sensor format (blank when unknown), and optional aliases for each entry. Search `canon r8`, `eos r8` or `r8` to find the Canon EOS R8. The catalog includes phones, regional variants, and older compacts. See the [source notices](public/camera-sources.txt) for dataset credits and licenses.
 
 Camera searches understand punctuation and alternate names. For instance, `xr10`, `ricoh xr 10`
 and `kr-10x` find the Ricoh XR-10. Its entry in the [camera archive](lib/filmCameraArchive.json)
@@ -29,7 +33,7 @@ RollVault looks for model names locally. Type a maker like `ricoh` to see three 
 or include a focal length and aperture like `rikenon 50 1.7`. Fixed lenses include the camera name.
 For example, `7artisan` finds 7Artisans photo and cine lenses, `7 artisans 35 t1.5` finds
 the Dream 35mm T1.5 and `ttartisan 35 f1.4` finds the separate TTArtisan models.
-You can always save your own text, including a custom lens or an unbranded focal length.
+For common digital systems, ambiguous searches favor native lenses. With a Canon EOS R8, try `50 1.8` or `rf28`. You can still select adapted lenses or save custom text.
 
 The camera archive and [lens catalog](lib/filmLenses.json) record each model's name, a zero-based
 index into the file's sources list and any search aliases. Entries include regional variants and
@@ -46,7 +50,7 @@ RollVault standardized model names and focal length units, added search aliases 
 
 Record the film format separately from the stock. A roll of 120 can have 6×6, 6×7 or another frame size.
 Search frame sizes by film type or dimensions in either orientation, for example `120`, `6x7` or `7x6`.
-Both fields are optional and support free text. RollVault never guesses a format for older rolls.
+Choose a pair from Format & frame to fill both fields together. You can also select a format alone or use Custom to enter either field separately. Existing rolls keep their original values.
 
 [Catalog credits](https://rollvault.io/film-sources) and the [supplementary data](public/film-archive.json)
 include the origin of each additional product name. The supplementary catalog adapts

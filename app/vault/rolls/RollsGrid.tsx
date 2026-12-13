@@ -9,17 +9,18 @@ import { Reveal } from "@/components/ui/Reveal";
 import { VaultRollCard, type VaultRoll } from "@/components/vault/VaultCards";
 import { matchesRollSearch } from "@/lib/metadataSearch";
 
-type SortKey = "updatedAt" | "dateDeveloped" | "title" | "frames";
+type SortKey = "updatedAt" | "rollDate" | "title" | "frames";
 
 interface Roll extends VaultRoll {
   updatedAt: string | Date;
   createdAt: string | Date;
   dateDeveloped: string | Date | null;
+  dateTaken: string | Date | null;
 }
 
 const SORT_OPTIONS = [
   { value: "updatedAt", label: "Last edited" },
-  { value: "dateDeveloped", label: "Date developed" },
+  { value: "rollDate", label: "Roll date" },
   { value: "title", label: "Alphabetical" },
   { value: "frames", label: "Frame count" },
 ];
@@ -43,10 +44,10 @@ export default function RollsGrid({ initialRolls }: { initialRolls: Roll[] }) {
           return a.title.localeCompare(b.title, "en", { numeric: true, sensitivity: "base" });
         case "frames":
           return a._count.photos - b._count.photos;
-        case "dateDeveloped":
+        case "rollDate":
           return (
-            (time(a.dateDeveloped) || time(a.createdAt)) -
-            (time(b.dateDeveloped) || time(b.createdAt))
+            (time(a.isDigital ? a.dateTaken : a.dateDeveloped) || time(a.createdAt)) -
+            (time(b.isDigital ? b.dateTaken : b.dateDeveloped) || time(b.createdAt))
           );
         default:
           return time(a.updatedAt) - time(b.updatedAt);
@@ -74,7 +75,7 @@ export default function RollsGrid({ initialRolls }: { initialRolls: Roll[] }) {
         <EmptyState
           icon={Search}
           title="No matching rolls"
-          description={`Nothing matches “${query.trim()}”. Try a film stock, camera or part of a title.`}
+          description={`Nothing matches “${query.trim()}”. Try a camera, lens, format or part of a title.`}
           action={<Button size="sm" onClick={() => setQuery("")}>Clear search</Button>}
         />
       ) : (

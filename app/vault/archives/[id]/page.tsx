@@ -1,3 +1,4 @@
+import { ROLL_METADATA_SELECT } from "@/lib/rollCardSelect";
 import { notFound } from "next/navigation";
 import { requireVaultSession } from "@/lib/vaultSession";
 import { prisma } from "@/lib/prisma";
@@ -51,13 +52,7 @@ export default async function ArchiveDetailPage({
           pinOrder: true,
           showOnProfile: true,
           archives: { where: { showOnProfile: false }, select: { id: true }, take: 1 },
-          filmStock: true,
-          filmFormat: true,
-          frameSize: true,
-          camera: true,
-          lens: true,
-          iso: true,
-          lab: true,
+          ...ROLL_METADATA_SELECT,
           _count: { select: { photos: true } },
           photos: {
             take: 1,
@@ -77,13 +72,7 @@ export default async function ArchiveDetailPage({
     select: {
       id: true,
       title: true,
-      filmStock: true,
-      filmFormat: true,
-      frameSize: true,
-      camera: true,
-      lens: true,
-      iso: true,
-      lab: true,
+      ...ROLL_METADATA_SELECT,
       showOnProfile: true,
       archives: { where: { showOnProfile: false }, select: { id: true }, take: 1 },
       _count: { select: { photos: true } },

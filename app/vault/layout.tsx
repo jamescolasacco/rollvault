@@ -2,8 +2,8 @@ import { requireVaultSession } from "@/lib/vaultSession";
 import { prisma } from "@/lib/prisma";
 import { VaultChrome } from "@/components/vault/VaultChrome";
 import { MetadataHistoryProvider } from "@/components/vault/MetadataHistory";
-import { frameKeywords } from "@/lib/filmFormats";
-import { recentMetadata } from "@/lib/metadataSearch";
+import { ROLL_METADATA_SELECT } from "@/lib/rollCardSelect";
+import { recentMetadata, rollKeywords } from "@/lib/metadataSearch";
 import type { PaletteItem } from "@/components/vault/CommandPalette";
 
 export default async function VaultLayout({
@@ -18,7 +18,7 @@ export default async function VaultLayout({
     prisma.roll.findMany({
       where: { userId: session.user.id },
       orderBy: { updatedAt: "desc" },
-      select: { id: true, title: true, filmStock: true, filmFormat: true, frameSize: true, camera: true, lens: true, lab: true, iso: true },
+      select: { id: true, title: true, ...ROLL_METADATA_SELECT },
     }),
     prisma.archive.findMany({
       where: { userId: session.user.id },
@@ -33,9 +33,8 @@ export default async function VaultLayout({
       title: roll.title,
       href: `/vault/rolls/${roll.id}`,
       kind: "roll" as const,
-      subtitle: roll.filmStock || roll.camera || "Roll",
-      keywords: [roll.filmFormat, roll.frameSize, ...frameKeywords(roll.filmFormat, roll.frameSize), roll.camera, roll.lens, roll.lab, roll.iso ? `ISO ${roll.iso}` : null]
-        .filter((value): value is string => Boolean(value)),
+      subtitle: roll.filmStock || roll.camera || (roll.isDigital ? "Digital" : "Roll"),
+      keywords: rollKeywords(roll),
     })),
     ...archives.map((archive) => ({
       id: archive.id,

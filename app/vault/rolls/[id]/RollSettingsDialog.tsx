@@ -99,6 +99,10 @@ export function RollSettingsDialog({
         body: JSON.stringify({
           title: draft.title,
           description: draft.description,
+          isDigital: draft.isDigital,
+          previousIsDigital: roll.isDigital,
+          sensorFormat: draft.sensorFormat,
+          dateTaken: draft.dateTaken || null,
           dateDeveloped: draft.dateDeveloped || null,
           showOnProfile: draft.showOnProfile,
           filmStock: draft.filmStock,
@@ -127,6 +131,9 @@ export function RollSettingsDialog({
         id: updated.id,
         title: updated.title,
         description: updated.description,
+        isDigital: updated.isDigital,
+        sensorFormat: updated.sensorFormat,
+        dateTaken: updated.dateTaken?.slice(0, 10) ?? null,
         dateDeveloped: updated.dateDeveloped?.slice(0, 10) ?? null,
         coverImage: updated.coverImage,
         showOnProfile: updated.showOnProfile,
@@ -379,6 +386,14 @@ export function RollSettingsDialog({
               value={draft}
               onChange={(patch) => setDraft((current) => ({ ...current, ...patch }))}
             />
+
+            {draft.isDigital !== roll.isDigital && (
+              <p role="status" className="text-xs text-text-muted">
+                {draft.isDigital
+                  ? "Saving as digital clears the film stock, format, lab and development date. Your photos stay in place."
+                  : "Saving as film clears the sensor format and capture date. Your photos stay in place."}
+              </p>
+            )}
 
             {/* Archives */}
             <div className="space-y-2">
