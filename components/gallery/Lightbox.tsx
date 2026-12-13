@@ -46,7 +46,7 @@ export function Lightbox({
   const open = index !== null;
   const photo = open ? photos[index] : null;
   const detailsId = React.useId();
-  const [showDetails, setShowDetails] = React.useState(false);
+  const [showDetails, setShowDetails] = React.useState(true);
   const equipment = [photo?.camera, photo?.lens].filter(Boolean).join(" · ");
   const exposure = photo && captureLine({
     focalLength: photo.focalLength, aperture: photo.aperture,
@@ -60,8 +60,8 @@ export function Lightbox({
   if (previousIndex !== index) {
     setPreviousIndex(index);
     setZoomedIndex(null);
-    // Keep details open while comparing shots, but start each viewing session clean.
-    if (!open) setShowDetails(false);
+    // Respect the viewer's toggle across frames. Reopen with shared details visible.
+    if (!open) setShowDetails(true);
   }
   const panX = useMotionValue(0);
   const panY = useMotionValue(0);
@@ -200,7 +200,7 @@ export function Lightbox({
                   <DialogPrimitive.Description>
                     {photos.length > 1 && "Swipe or use the left and right arrows to change frames. "}
                     Select the photo or use plus and minus to zoom. Drag or use Shift and the
-                    arrow keys to pan. Press Escape to close.
+                    arrow keys to pan. {hasDetails && "Press I to toggle photo details. "}Press Escape to close.
                   </DialogPrimitive.Description>
                 </VisuallyHidden>
 
@@ -216,7 +216,7 @@ export function Lightbox({
                       <button
                         type="button"
                         aria-label="Photo details"
-                        title="Photo details (I)"
+                        title={showDetails ? "Hide photo details (I)" : "Show photo details (I)"}
                         aria-keyshortcuts="I"
                         aria-controls={detailsId}
                         aria-expanded={showDetails}
