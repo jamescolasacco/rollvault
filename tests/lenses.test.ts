@@ -48,6 +48,15 @@ test("large brands remain searchable and Ricoh results respect recently used len
   assert.equal(recent("ricoh xr 50 1.7").names[0], xr);
 });
 
+test("an exact aperture ranks above longer stops with the same prefix", () => {
+  const search = buildLensSearch([]);
+  const results = search("ricoh 50mm f/2").names;
+  assert.equal(results[0], "Ricoh XR Rikenon 50mm f/2");
+  assert.ok(results.includes("Ricoh 50mm f/2.8 (35 Flex)"));
+  assert.equal(search("ricoh 50mm f/2.8").names[0], "Ricoh 50mm f/2.8 (35 Flex)");
+  assert.ok(search("50mm f2").names.slice(0, 3).every((name) => /50mm f\/2(?![.\d])/.test(name)));
+});
+
 test("model codes, aliases, shorthand, numbers and accents narrow real film lenses", () => {
   const search = buildLensSearch([]);
   for (const [query, name] of [

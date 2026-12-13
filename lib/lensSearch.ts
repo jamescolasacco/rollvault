@@ -89,13 +89,22 @@ export function buildLensSearch(history: string[]) {
     // only shows three matches at once, even for makers with hundreds of lenses.
     if (hits.length > 24 && length < 5 && !brands.has(compact)) return { kind: "narrow", names: [] };
 
-    // For "FD 50", prefer a 50mm prime over a 500mm or 28–50mm zoom.
+    // Keep partial matches while typing, but an exact stop like f/2 should
+    // outrank f/2.8 even if the latter has a shorter model name.
+    const stop = parts.find((part) => /^[ft]\d+(?:\.\d+)?$/.test(part));
     const score = (lens: Lens) => {
-      if (lens.compact === compact) return 5;
-      if (lens.aliases.includes(compact)) return 4;
-      if (lens.prefixes.some((p) => p.startsWith(compact + "mm"))) return 3;
-      if (lens.prefixes.some((p) => p.startsWith(compact))) return 2;
-      return lens.prefixes.some((p) => parts.some((part) => p.startsWith(part + "mm"))) ? 1 : 0;
+      if (lens.compact === compact) return 9;
+      if (lens.aliases.includes(compact)) return 8;
+      // Read the stop from the display name before punctuation is removed.
+      // Otherwise "f/2.8 (35 Flex)" looks like "f2.835" in the compact index.
+      const aperture = stop && lens.name.match(/\dmm ([fT])\/?(\d+(?:\.\d+)?)/i);
+      const bonus = aperture && aperture[1].toLowerCase() === stop[0]
+        && Number(aperture[2]) === Number(stop.slice(1)) ? 4 : 0;
+      // For "FD 50", prefer a 50mm prime over a 500mm or 28–50mm zoom.
+      if (lens.prefixes.some((p) => p.startsWith(compact + "mm"))) return bonus + 3;
+      if (lens.prefixes.some((p) => p.startsWith(compact))) return bonus + 2;
+      if (lens.prefixes.some((p) => parts.some((part) => p.startsWith(part + "mm")))) return bonus + 1;
+      return bonus;
     };
     const ranked = hits.map((lens) => ({ name: lens.name, score: score(lens) }));
     ranked.sort((a, b) => b.score - a.score);
