@@ -1,8 +1,12 @@
-import type { Roll } from "@prisma/client";
+import type { Photo, Roll } from "@prisma/client";
 import { frameKeywords } from "./filmFormats";
 
 export type SuggestionField = "filmStock" | "filmFormat" | "frameSize" | "camera" | "lens" | "lab" | "sensorFormat";
-export type MetadataHistory = Record<SuggestionField, string[]>;
+type ExposureField = "aperture" | "shutterSpeed" | "focalLength";
+type FormatPair = { name: string; filmFormat: string | null; frameSize: string | null };
+export type MetadataHistory = Record<SuggestionField, string[]> &
+  Partial<Record<ExposureField | "iso" | "filmCamera" | "digitalCamera" | "formatChoice", string[]>> &
+  { formatPairs?: FormatPair[] };
 export type CatalogEntry = {
   name: string;
   aliases?: string[];
@@ -28,20 +32,47 @@ function key(text: string) {
   return words(text).replaceAll(" ", "") || text.trim().toLowerCase();
 }
 
-// The vault already loads this user's rolls in most recently edited order.
-export function recentMetadata(rolls: (Pick<Roll, Exclude<SuggestionField, "sensorFormat">> & { sensorFormat?: string | null })[]): MetadataHistory {
-  function values(field: SuggestionField) {
+type SavedMetadata = Partial<Pick<Roll, SuggestionField | "iso" | "isDigital"> & Pick<Photo, ExposureField>>;
+const HISTORY_LIMIT = 40;
+
+// The vault supplies this owner's rolls and digital photos in recent-first order.
+export function recentMetadata(rolls: SavedMetadata[]): MetadataHistory {
+  function values(field: SuggestionField | "iso" | ExposureField, digital?: boolean) {
     const seen = new Map<string, string>();
+    const max = field === "camera" || field === "lens" ? 120 : 80;
+    const numeric = field === "aperture" || field === "shutterSpeed" || field === "focalLength";
     for (const roll of rolls) {
-      const name = roll[field]?.trim();
-      if (name && name.length <= 80 && !seen.has(key(name))) seen.set(key(name), name);
-      if (seen.size === 40) break;
+      if (digital !== undefined && Boolean(roll.isDigital) !== digital) continue;
+      const name = roll[field]?.toString().trim();
+      if (!name || name.length > max) continue;
+      // Punctuation distinguishes 1/250s from 1250s and 3.5mm from 35mm.
+      const id = numeric ? name : key(name);
+      if (!seen.has(id)) seen.set(id, name);
+      if (seen.size === HISTORY_LIMIT) break;
     }
     return Array.from(seen.values());
   }
+
+  // Keep each saved pair intact. The same gate can belong to different film
+  // formats, and the dimensions of a custom back cannot be inferred from a label.
+  const pairs = new Map<string, FormatPair>();
+  for (const roll of rolls) {
+    if (roll.isDigital) continue;
+    const filmFormat = roll.filmFormat?.trim() || null;
+    const frameSize = roll.frameSize?.trim() || null;
+    const name = frameSize ? (filmFormat ?? "Frame") + " · " + frameSize : filmFormat;
+    if (!name || (filmFormat?.length ?? 0) > 80 || (frameSize?.length ?? 0) > 80) continue;
+    const id = name.toLowerCase().replace(/×/g, "x").replace(/\s/g, "");
+    if (!pairs.has(id)) pairs.set(id, { name, filmFormat, frameSize });
+    if (pairs.size === HISTORY_LIMIT) break;
+  }
+  const formatPairs = Array.from(pairs.values());
   return {
-    filmStock: values("filmStock"), filmFormat: values("filmFormat"), frameSize: values("frameSize"),
-    camera: values("camera"), lens: values("lens"), lab: values("lab"), sensorFormat: values("sensorFormat"),
+    filmStock: values("filmStock", false), filmFormat: values("filmFormat", false), frameSize: values("frameSize", false),
+    formatPairs, formatChoice: formatPairs.map((pair) => pair.name),
+    camera: values("camera"), filmCamera: values("camera", false), digitalCamera: values("camera", true),
+    lens: values("lens"), lab: values("lab", false), sensorFormat: values("sensorFormat"),
+    iso: values("iso"), aperture: values("aperture"), shutterSpeed: values("shutterSpeed"), focalLength: values("focalLength"),
   };
 }
 

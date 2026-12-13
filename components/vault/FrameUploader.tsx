@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertCircle, ImageOff, Lock, RotateCw, Upload, X } from "lucide-react";
 import { v4 as uuid } from "uuid";
@@ -89,6 +90,7 @@ export function FrameUploader({
   disabled?: boolean;
   disabledMessage?: string;
 }) {
+  const router = useRouter();
   const [schedule] = React.useState(createUploadPool);
   const [queue, setQueue] = React.useState<QueueItem[]>([]);
   const [dragging, setDragging] = React.useState(false);
@@ -231,6 +233,8 @@ export function FrameUploader({
     })));
     const count = results.filter(Boolean).length;
     if (count > 0) {
+      // Refresh private suggestions once per batch, including partial successes.
+      if (isDigital) router.refresh();
       toast.success(`${count} ${count === 1 ? "frame" : "frames"} added`);
     }
   };

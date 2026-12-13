@@ -35,9 +35,13 @@ Camera searches understand punctuation and alternate names. For instance, `xr10`
 and `kr-10x` find the Ricoh XR-10. Its entry in the [camera archive](lib/filmCameraArchive.json)
 links to a scanned manual. The archive supplements the common models in [filmCameras.ts](lib/filmCameras.ts).
 
-The lens field shows your most recently used lenses first. While any recent entry matches,
-only those matches appear. Once you type three letters or digits with no match in your history,
-RollVault looks for model names locally. Type a maker like `ricoh` to see three matches at a time,
+Tap a metadata field to see your recent entries after a short pause. Focusing a field alone
+leaves the form quiet. While you type, only matching saved entries appear. Choose **Search catalog**
+to look past a recent match. Otherwise, after a 300 ms pause with no recent match, RollVault
+searches locally once the query is specific enough. Short codes like `R8` and `35` work.
+Exposure settings use saved values only. A search never adds anything to your history.
+
+For lenses, type a maker like `ricoh` to see three matches at a time,
 or include a focal length and aperture like `rikenon 50 1.7`. Fixed lenses include the camera name.
 For example, `7artisan` finds 7Artisans photo and cine lenses, `7 artisans 35 t1.5` finds
 the Dream 35mm T1.5 and `ttartisan 35 f1.4` finds the separate TTArtisan models.

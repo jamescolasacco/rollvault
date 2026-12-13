@@ -106,17 +106,13 @@ export function RollMetadataFields({
               ...(automaticISO.current && { iso: selection?.iso ?? null }),
             })}
           />
-          <Field label="Box speed (ISO)">
-            {(props) => (
-              <Input {...props} name="iso" type="number" inputMode="numeric" min={1} max={100000}
-                value={value.iso ?? ""} placeholder="400"
-                onChange={(event) => {
-                  automaticISO.current = !event.target.value;
-                  onChange({ iso: event.target.value ? event.target.valueAsNumber : null });
-                }}
-              />
-            )}
-          </Field>
+          <MetadataInput name="iso" label="Box speed (ISO)" boxSpeed inputMode="numeric"
+            value={value.iso?.toString() ?? ""} placeholder="400"
+            onChange={(text) => {
+              automaticISO.current = !text;
+              onChange({ iso: text ? Number(text) : null });
+            }}
+          />
           <FormatPicker value={value} onChange={onChange} />
           <MetadataInput
             name="lab"

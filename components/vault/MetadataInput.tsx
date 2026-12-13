@@ -1,73 +1,140 @@
 "use client";
 
-import { useContext, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import * as Popover from "@radix-ui/react-popover";
-import { ChevronDown, History } from "lucide-react";
+import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Input, Label } from "@/components/ui/Field";
+import { buildEntrySearch, displayValue, type Entry, type EntryField } from "@/lib/entrySuggestions";
+import type { CatalogEntry } from "@/lib/metadataSearch";
 import { HistoryContext } from "./MetadataHistory";
-import { buildSuggestions, type CatalogEntry, type SuggestionField } from "@/lib/metadataSearch";
-import { cn } from "@/lib/cn";
 
-const PAGE_SIZE = 20;
+const pageSize = 3;
+const delay = 300;
+const noCatalog: CatalogEntry[] = [];
+const nouns: Record<EntryField, string> = {
+  camera: "cameras", lens: "lenses", filmStock: "films", lab: "labs", sensorFormat: "sensors",
+  formatChoice: "formats", filmFormat: "formats", frameSize: "frames", iso: "speeds",
+  aperture: "apertures", shutterSpeed: "speeds", focalLength: "lengths",
+};
 
-// Only build an index once someone starts using this field.
-function lazySuggestions(...args: Parameters<typeof buildSuggestions>) {
-  let match: ReturnType<typeof buildSuggestions> | undefined;
-  return (query: string) => (match ??= buildSuggestions(...args))(query);
-}
+type Request = { text: string; full?: boolean };
 
 export function MetadataInput({
-  name, label, placeholder, value, catalog, onChange, action, onBlur, maxLength = 80,
+  name, label, placeholder, value, catalog = noCatalog, onChange, action, onBlur,
+  maxLength = 80, digital = false, camera, inputMode, filmFormat, boxSpeed = false,
 }: {
-  name: SuggestionField | "formatChoice";
+  name: EntryField;
   label: string;
   placeholder: string;
   maxLength?: number;
   value: string | null;
-  catalog: CatalogEntry[];
-  onChange: (text: string, selection?: CatalogEntry) => void;
+  catalog?: CatalogEntry[];
+  digital?: boolean;
+  camera?: string | null;
+  filmFormat?: string | null;
+  inputMode?: React.ComponentProps<"input">["inputMode"];
+  boxSpeed?: boolean;
+  onChange: (text: string, selection?: Entry) => void;
   action?: React.ReactNode;
   onBlur?: () => void;
 }) {
   const id = useId();
-  const listId = id + "-list";
-  const anchor = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const list = useRef<HTMLDivElement>(null);
+  const choices = useRef<HTMLDivElement>(null);
+  const composing = useRef(false);
   const history = useContext(HistoryContext);
   const search = useMemo(() => {
-    const recent = name === "formatChoice" ? [] : history[name] ?? [];
-    const compatible = name === "frameSize" ? recent.filter((s) => catalog.some((v) => v.name === s)) : recent;
-    return lazySuggestions(catalog, compatible, name);
-  }, [catalog, history, name]);
-  const hasMenu = catalog.length > 0 || (name !== "frameSize" && name !== "formatChoice" && history[name]?.length > 0);
-  const [open, setOpen] = useState(false);
-  const [browse, setBrowse] = useState(false);
-  const [active, setActive] = useState(-1);
-  const [limit, setLimit] = useState(PAGE_SIZE);
-  const query = browse ? "" : value ?? "";
-  const options = useMemo(() => open ? search(query) : [], [open, search, query]);
-  const expanded = open && options.length > 0;
+    const cameras = digital ? history.digitalCamera : history.filmCamera;
+    const saved = (name === "camera" ? cameras ?? history.camera : history[name]) ?? [];
+    const recent = saved.filter((s) => {
+      if (name === "formatChoice") return true; // A saved pair can be longer than either individual input.
+      if (name === "frameSize" && filmFormat) {
+        return catalog.some((item) => item.name === s) ||
+          history.formatPairs?.some((pair) => pair.filmFormat === filmFormat && pair.frameSize === s);
+      }
+      return s.length <= maxLength && (!boxSpeed || Number(s) <= 100000);
+    });
+    return buildEntrySearch(name, recent, catalog, camera);
+  }, [history, name, digital, catalog, maxLength, camera, filmFormat, boxSpeed]);
 
-  useLayoutEffect(() => {
-    if (list.current) list.current.scrollTop = 0;
-  }, [query]);
+  // Focus from opening a dialog, tabbing or restoring a selection must not
+  // open anything. A tap requests history, typing requests a filtered search.
+  const [pending, setPending] = useState<Request | null>(null);
+  const [request, setRequest] = useState<Request | null>(null);
+  const [offset, setOffset] = useState(0);
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(() => {
+      setRequest(pending);
+      setPending(null);
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [pending]);
 
-  function toggle(next: boolean) {
-    setOpen(next);
-    setBrowse(false);
-    setActive(-1);
-    setLimit(PAGE_SIZE);
+  const result = useMemo(() => request && search(request.text, request.full), [request, search]);
+  const items = result?.items ?? [];
+  const visible = !!result && (result.kind !== "empty" || request?.full);
+  const noun = nouns[name];
+  const heading = result?.kind === "recent" ? "Recent " + noun : "Matching " + noun;
+  const start = offset < items.length ? offset : 0;
+
+  function show(next: Request | null, immediately = false) {
+    setOffset(0);
+    setPending(immediately ? null : next);
+    setRequest(immediately ? next : null);
   }
 
-  function select(option: CatalogEntry) {
-    onChange(option.name, option);
+  function pick(item: Entry) {
+    onChange(item.name, item);
     input.current?.focus({ preventScroll: true });
-    toggle(false);
+    show(null);
+  }
+
+  function movePage(delta: number) {
+    input.current?.focus({ preventScroll: true });
+    setOffset(start + delta);
   }
 
   return (
-    <div className="min-w-0 space-y-1.5">
+    <div
+      className="min-w-0 space-y-1.5"
+      data-escape-dismiss={visible || !!pending || undefined}
+      onBlur={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget)) return;
+        composing.current = false;
+        show(null);
+        onBlur?.();
+      }}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing || composing.current) return;
+        const inInput = event.target === input.current;
+        if (event.key === "Escape" && (pending || visible)) {
+          event.preventDefault();
+          event.stopPropagation();
+          input.current?.focus({ preventScroll: true });
+          show(null);
+        } else if (event.key === "Enter" && inInput && (pending || request)) {
+          // Keep custom text unless the user deliberately chooses a suggestion.
+          event.preventDefault();
+          show(null);
+        } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          if (inInput && !visible) {
+            if (boxSpeed || event.key === "ArrowUp") return;
+            event.preventDefault();
+            show(pending ?? request ?? { text: "" }, true);
+            requestAnimationFrame(() => {
+              if (document.activeElement === input.current) choices.current?.querySelector("button")?.focus();
+            });
+            return;
+          }
+          const buttons = Array.from(choices.current?.querySelectorAll("button") ?? []);
+          if (!buttons.length) return;
+          event.preventDefault();
+          const index = buttons.indexOf(event.target as HTMLButtonElement);
+          const next = index + (event.key === "ArrowDown" ? 1 : -1);
+          (buttons[next] ?? input.current)?.focus();
+        }
+      }}
+    >
       <div className="flex items-center justify-between gap-2">
         <Label htmlFor={id}>{label}</Label>
         {action}
@@ -83,135 +150,78 @@ export function MetadataInput({
           </a>
         )}
       </div>
-      <Popover.Root open={expanded} onOpenChange={toggle}>
-        <Popover.Anchor asChild>
-          <div ref={anchor} className="relative">
-            <Input
-              ref={input}
-              id={id}
-              name={name}
-              placeholder={placeholder}
-              maxLength={maxLength}
-              autoComplete="off"
-              autoCorrect="off"
-              spellCheck={false}
-              className="pr-10"
-              role={hasMenu ? "combobox" : undefined}
-              aria-autocomplete={hasMenu ? "list" : undefined}
-              aria-expanded={hasMenu ? expanded : undefined}
-              aria-controls={expanded ? listId : undefined}
-              aria-activedescendant={options[active] ? listId + active : undefined}
-              value={value ?? ""}
-              onBlur={onBlur}
-              onFocus={(event) => {
-                toggle(true);
-                if (name === "formatChoice" || name === "sensorFormat") {
-                  event.currentTarget.select();
-                  setBrowse(true);
-                }
-              }}
-              onClick={() => { if (!open) toggle(true); }}
-              onChange={(event) => {
-                onChange(event.target.value);
-                toggle(true);
-              }}
-              onKeyDown={(event) => {
-                if (event.nativeEvent.isComposing) return;
-                if (event.key === "Tab") return toggle(false);
-                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                  const count = open ? options.length : search(value ?? "").length;
-                  if (!count) return;
-                  event.preventDefault();
-                  const down = event.key === "ArrowDown";
-                  // Stay within the loaded page when moving up from the top.
-                  // Wrapping to the very end would mount thousands of rows.
-                  const next = down ? Math.min(active + 1, count - 1) : Math.max(0, active - 1);
-                  setOpen(true);
-                  if (next >= limit) setLimit(next + PAGE_SIZE);
-                  setActive(next);
-                  requestAnimationFrame(() => {
-                    document.getElementById(listId + next)?.scrollIntoView({ block: "nearest" });
-                  });
-                } else if (event.key === "Enter" && open) {
-                  // Preserve a custom entry unless the user highlighted a result.
-                  event.preventDefault();
-                  if (options[active]) select(options[active]);
-                  else toggle(false);
-                }
-              }}
-            />
-            {hasMenu && <button
-              type="button"
-              tabIndex={-1}
-              aria-label={`${expanded ? "Hide" : "Show"} ${label.toLowerCase()} suggestions`}
-              className="absolute inset-y-0 right-0 grid w-10 place-items-center text-text-faint hover:text-text"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => {
-                input.current?.focus();
-                toggle(!expanded);
-                setBrowse(!expanded);
-              }}
-            >
-              <ChevronDown size={15} className={cn("transition-transform", expanded && "rotate-180")} />
-            </button>}
-          </div>
-        </Popover.Anchor>
-        <Popover.Portal>
-          <Popover.Content
-            ref={list}
-            role="listbox"
-            id={listId}
-            aria-label={label}
-            align="start"
-            sideOffset={5}
-            collisionPadding={12}
-            hideWhenDetached
-            onScroll={(event) => {
-              const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
-              if (limit < options.length && scrollHeight - scrollTop - clientHeight < 120) {
-                setLimit(limit + PAGE_SIZE);
-              }
-            }}
-            onOpenAutoFocus={(event) => event.preventDefault()}
-            onCloseAutoFocus={(event) => event.preventDefault()}
-            onInteractOutside={(event) => {
-              if (anchor.current?.contains(event.target as Node)) event.preventDefault();
-            }}
-            className="z-[120] w-[var(--radix-popover-trigger-width)] max-h-[min(16rem,var(--radix-popover-content-available-height))] overflow-y-auto overscroll-contain rounded-lg border border-line-strong bg-surface-overlay p-1 shadow-elev-4"
-          >
-            {options.slice(0, limit).map((item, i) => (
-              <div
-                key={item.name}
-                role="option"
-                id={listId + i}
-                aria-selected={active === i}
-                aria-posinset={i + 1}
-                aria-setsize={options.length}
-                onMouseDown={(event) => event.preventDefault()}
-                onPointerMove={(event) => {
-                  if (event.pointerType === "mouse") setActive(i);
-                }}
-                onClick={() => select(item)}
-                className={cn(
-                  "flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm sm:min-h-10",
-                  active === i && "bg-surface-active"
-                )}
-              >
-                {item.ratio && (
-                  <span className="grid size-6 shrink-0 place-items-center" aria-hidden>
-                    <span className="rounded-[2px] border border-text-muted bg-surface-active"
-                      style={{ width: 22, height: Math.max(5, 22 / item.ratio) }} />
-                  </span>
-                )}
-                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.name}</span>
-                {item.recent && <History size={14} className="shrink-0 text-text-faint" aria-label="Recently used" />}
-                {item.detail && <span className="max-w-[42%] text-right text-xs text-text-muted">{item.detail}</span>}
-                {item.iso && <span className="shrink-0 font-mono text-[11px] text-text-muted">ISO {item.iso}</span>}
+      <Input
+        ref={input}
+        id={id}
+        name={name}
+        placeholder={placeholder}
+        maxLength={maxLength}
+        inputMode={inputMode}
+        {...(boxSpeed && { type: "number", min: 1, max: 100000 })}
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        value={value ?? ""}
+        aria-describedby={visible ? id + "-status" : undefined}
+        onFocus={(event) => {
+          if (name === "formatChoice" || name === "sensorFormat") event.currentTarget.select();
+        }}
+        onClick={() => {
+          if (!composing.current && !pending && !request) show({ text: "" });
+        }}
+        onCompositionStart={() => { composing.current = true; show(null); }}
+        onCompositionEnd={(event) => { composing.current = false; show({ text: event.currentTarget.value }); }}
+        onChange={(event) => {
+          onChange(event.target.value);
+          if (!composing.current) show({ text: event.target.value });
+        }}
+      />
+      {visible && request && result && (
+        <div className="space-y-1" onMouseDown={(event) => event.preventDefault()}>
+          <div className="flex flex-wrap items-center justify-between gap-x-1 text-xs text-text-muted">
+            <span id={id + "-status"} role="status">
+              {result.kind === "narrow" ? "Keep typing to narrow the search." :
+                result.kind === "empty" ? "No catalog matches" : heading}
+            </span>
+            {items.length > pageSize && (
+              <div className="flex items-center gap-1 tabular-nums">
+                <button type="button" aria-label={`Previous ${noun}`} disabled={start === 0}
+                  className="grid size-8 place-items-center rounded-md hover:bg-surface-hover disabled:opacity-30"
+                  onClick={() => movePage(-pageSize)}><ChevronLeft size={16} /></button>
+                {start + 1}–{Math.min(start + pageSize, items.length)} of {items.length}
+                <button type="button" aria-label={`Next ${noun}`} disabled={start + pageSize >= items.length}
+                  className="grid size-8 place-items-center rounded-md hover:bg-surface-hover disabled:opacity-30"
+                  onClick={() => movePage(pageSize)}><ChevronRight size={16} /></button>
               </div>
-            ))}
-          </Popover.Content>
-        </Popover.Portal>
-      </Popover.Root>
+            )}
+            {(result.canSearchAll || request.full) && (
+              <button type="button" className="min-h-8 text-accent hover:underline"
+                onClick={() => {
+                  input.current?.focus({ preventScroll: true });
+                  show({ text: request.text, full: !request.full }, true);
+                }}>{request.full ? "Back to recent" : "Search catalog"}</button>
+            )}
+          </div>
+          {items.length > 0 && (
+            <div className="flex flex-wrap gap-1.5" ref={choices} role="group" aria-label={heading}>
+              {items.slice(start, start + pageSize).map((item) => (
+                <button
+                  key={item.name}
+                  type="button"
+                  className="flex min-h-9 max-w-full flex-wrap items-center gap-x-2 rounded-2xl border border-line bg-surface-inset px-3 py-2 text-left text-xs text-text [overflow-wrap:anywhere] hover:border-accent-line hover:bg-accent-soft focus-visible:outline-focus"
+                  onClick={() => pick(item)}
+                >
+                  {item.ratio && <span aria-hidden className="shrink-0 rounded-[2px] border border-text-muted"
+                    style={{ width: 16, height: Math.max(4, 16 / item.ratio) }} />}
+                  <span className="min-w-0">{displayValue(name, item.name)}</span>
+                  {item.detail && <span className="text-text-muted">{item.detail}</span>}
+                  {item.iso && <span className="font-mono text-[11px] text-text-muted">ISO {item.iso}</span>}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

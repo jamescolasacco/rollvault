@@ -183,7 +183,7 @@ export function PhotoDetailsDialog({
 
           <fieldset disabled={saving} className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-5">
             {field("camera", (
-              <MetadataInput name="camera" label={labels.camera} value={value("camera")} maxLength={120}
+              <MetadataInput name="camera" digital label={labels.camera} value={value("camera")} maxLength={120}
                 placeholder={placeholder("camera", "Add camera")} catalog={digitalCameras}
                 onChange={(text) => change("camera", text)} />
             ), true)}
@@ -210,11 +210,9 @@ export function PhotoDetailsDialog({
               ["shutterSpeed", "e.g. 1/250", "text"],
               ["focalLength", "e.g. 28 mm", "decimal"],
             ] as const).map(([key, example, inputMode]) => field(key, (
-              <Field label={labels[key]}>
-                {(props) => <Input {...props} name={key} autoComplete="off" maxLength={24}
-                  inputMode={inputMode} value={value(key)} placeholder={placeholder(key, example)}
-                  onChange={(event) => change(key, event.target.value)} />}
-              </Field>
+              <MetadataInput name={key} label={labels[key]} maxLength={24} inputMode={inputMode}
+                value={value(key)} placeholder={placeholder(key, example)}
+                onChange={(text) => change(key, text)} />
             )))}
           </fieldset>
 

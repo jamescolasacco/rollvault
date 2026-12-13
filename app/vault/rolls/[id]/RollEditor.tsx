@@ -209,6 +209,7 @@ export function RollEditor({
             photos={photos}
             onChange={setPhotos}
             onDeleted={(deleted) => {
+              if (roll.isDigital) router.refresh();
               // Older rolls can use a frame itself as the custom cover.
               if (roll.coverImage && deleted.some((photo) =>
                 [photo.url, photo.thumbUrl, photo.displayUrl].includes(roll.coverImage)

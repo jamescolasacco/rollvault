@@ -1,17 +1,16 @@
 import { cache } from "react";
 import { prisma } from "./prisma";
-import { collectionDetails, type PhotoCapture } from "./photoCapture";
+import { collectionDetails, PHOTO_CAPTURE_SELECT, type PhotoCapture } from "./photoCapture";
 
 // The layout, search and archive selector share this request-scoped lookup.
 // Only the owner gets a private index. No URLs or image previews are loaded.
-type Capture = Pick<PhotoCapture, "camera" | "lens" | "sensorFormat" | "iso" | "dateTaken">;
 export const vaultCaptures = cache(async (userId: string) => {
   const photos = await prisma.photo.findMany({
     where: { roll: { userId, isDigital: true } },
-    select: { rollId: true, camera: true, lens: true, sensorFormat: true, iso: true, dateTaken: true },
+    select: { rollId: true, ...PHOTO_CAPTURE_SELECT },
     orderBy: { createdAt: "desc" },
   });
-  const groups = new Map<string, Capture[]>();
+  const groups = new Map<string, PhotoCapture[]>();
   for (const photo of photos) {
     const group = groups.get(photo.rollId);
     if (group) group.push(photo);
