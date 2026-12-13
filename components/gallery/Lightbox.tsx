@@ -175,7 +175,7 @@ export function Lightbox({
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={fastTransition}
-                className="fixed inset-0 z-[201] flex flex-col overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] outline-none"
+                className="safe-sides fixed inset-0 z-[201] flex flex-col overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] outline-none"
               >
                 <VisuallyHidden asChild>
                   <DialogPrimitive.Title aria-live="polite" aria-atomic="true">

@@ -35,6 +35,16 @@ const APP_URL = process.env.APP_BASE_URL || process.env.NEXTAUTH_URL || "http://
 
 export const metadata: Metadata = {
   metadataBase: new URL(APP_URL),
+  applicationName: "RollVault",
+  appleWebApp: {
+    capable: true,
+    title: "RollVault",
+    statusBarStyle: "black",
+  },
+  other: { "apple-mobile-web-app-capable": "yes" },
+  icons: {
+    apple: { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+  },
   title: {
     default: "RollVault",
     template: "%s · RollVault",

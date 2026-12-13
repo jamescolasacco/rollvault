@@ -5,6 +5,7 @@ import { ButtonLink } from "@/components/ui/Button";
 import { Reveal } from "@/components/ui/Reveal";
 import { EmptyState, SectionHeader } from "@/components/ui/primitives";
 import { VaultRollCard, VaultArchiveCard } from "@/components/vault/VaultCards";
+import { InstallApp } from "@/components/vault/InstallApp";
 import { CreateArchiveButton } from "./CreateArchiveButton";
 
 const RECENT_LIMIT = 4;
@@ -178,6 +179,7 @@ export default async function VaultPage() {
           </>
         )}
       </section>
+      <InstallApp />
     </div>
   );
 }

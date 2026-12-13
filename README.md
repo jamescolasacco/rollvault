@@ -16,6 +16,16 @@ RollVault is a beautiful, minimalist digital archive for analog photographers. O
 *   **Command Palette:** ⌘K to jump to any roll or archive.
 *   **Account Security:** Email verification, optional authenticator app MFA (TOTP), password reset, and login via email or username.
 
+## Install RollVault
+
+On an iPhone or iPad, open RollVault in Safari and choose **Share → Add to
+Home Screen**. Turn on **Open as Web App** if shown, then tap **Add**. On
+Android, use Chrome’s **Add to Home screen → Install** or the **Install
+RollVault** button at the bottom of the dashboard when available.
+
+The icon opens your vault in its own window. You may need to sign in the
+first time. RollVault requires an internet connection.
+
 ## Sharing rolls
 
 Unlisted rolls and archives remain accessible to anyone who has their link.

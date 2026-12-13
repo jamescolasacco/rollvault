@@ -269,6 +269,17 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* Landscape cutouts can fall on either side. Fixed controls sit outside
+   the body's content box, so they need the same insets independently. */
+body,
+.safe-sides {
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+
+main[data-surface="gallery"] {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
 ::selection {
   background: var(--accent-soft);
   color: var(--text);
