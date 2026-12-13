@@ -92,7 +92,7 @@ Button.displayName = "Button";
 function buttonStyle(variant: Variant, size: Size, block?: boolean, className?: string) {
   return cn(
     "relative inline-flex items-center justify-center whitespace-nowrap font-medium",
-    "transition-colors duration-[--dur-fast]",
+    "transition-colors duration-(--dur-fast)",
     "disabled:pointer-events-none disabled:opacity-45",
     "select-none",
     VARIANTS[variant],

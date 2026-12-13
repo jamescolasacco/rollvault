@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { PasswordInput } from "@/components/ui/PasswordInput";
+import { validatePassword } from "@/lib/account";
 import { AuthShell, AuthNotice } from "../AuthShell";
 
 export default function ResetPasswordForm({ token }: { token: string }) {
@@ -14,6 +15,8 @@ export default function ResetPasswordForm({ token }: { token: string }) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
+  const [invalidLink, setInvalidLink] = useState(!token);
+  const lengthError = password.length >= 8 ? validatePassword(password) : undefined;
   const mismatch =
     confirmPassword && password !== confirmPassword
       ? "Passwords don't match."
@@ -24,11 +27,7 @@ export default function ResetPasswordForm({ token }: { token: string }) {
     setError("");
     setMessage("");
 
-    if (!token) {
-      setError("This reset link is invalid.");
-      return;
-    }
-    if (mismatch) return;
+    if (invalidLink || mismatch || lengthError) return;
 
     setLoading(true);
     try {
@@ -39,6 +38,12 @@ export default function ResetPasswordForm({ token }: { token: string }) {
       });
       const data = await res.json();
 
+      if (data.code === "INVALID_LINK") {
+        setInvalidLink(true);
+        setPassword("");
+        setConfirmPassword("");
+        return;
+      }
       if (!res.ok) throw new Error(data.message || "Couldn't reset password.");
 
       setMessage(data.message || "Password reset. You can log in now.");
@@ -53,9 +58,9 @@ export default function ResetPasswordForm({ token }: { token: string }) {
     }
   };
 
-  if (message || !token) {
+  if (message || invalidLink) {
     return (
-      <AuthShell title={message ? "Password updated" : "Reset link missing"}>
+      <AuthShell title={message ? "Password updated" : "Reset link invalid or expired"}>
         <p className="mb-4 text-sm text-text-muted">{message ? "Sign in with your new password." : "Request a fresh link to choose a new password."}</p>
         <Link className="underline underline-offset-4" href={message ? "/login" : "/forgot-password"}>{message ? "Log in" : "Request reset link"}</Link>
       </AuthShell>
@@ -77,11 +82,12 @@ export default function ResetPasswordForm({ token }: { token: string }) {
       {error && <AuthNotice tone="error">{error}</AuthNotice>}
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        <Field label="New password">
+        <Field label="New password" hint="Use at least 8 characters." error={lengthError}>
           {(props) => (
             <PasswordInput
               {...props}
               required
+              readOnly={loading}
               minLength={8}
               autoFocus
               autoComplete="new-password"
@@ -97,6 +103,7 @@ export default function ResetPasswordForm({ token }: { token: string }) {
             <PasswordInput
               {...props}
               required
+              readOnly={loading}
               autoComplete="new-password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
@@ -110,7 +117,7 @@ export default function ResetPasswordForm({ token }: { token: string }) {
           variant="primary"
           block
           loading={loading}
-          disabled={Boolean(mismatch)}
+          disabled={Boolean(mismatch || lengthError)}
         >
           Reset password
         </Button>

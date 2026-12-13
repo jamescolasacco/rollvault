@@ -1,5 +1,4 @@
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { requireVaultSession } from "@/lib/vaultSession";
 import { prisma } from "@/lib/prisma";
 import { Film, Plus } from "lucide-react";
 import { ButtonLink } from "@/components/ui/Button";
@@ -10,10 +9,10 @@ import RollsGrid from "./RollsGrid";
 export const metadata = { title: "Rolls" };
 
 export default async function AllRollsPage() {
-  const session = await getServerSession(authOptions);
+  const session = await requireVaultSession();
 
   const rolls = await prisma.roll.findMany({
-    where: { userId: session!.user.id },
+    where: { userId: session.user.id },
     orderBy: { updatedAt: "desc" },
     select: {
       id: true,
@@ -22,6 +21,7 @@ export default async function AllRollsPage() {
       coverImage: true,
       pinOrder: true,
       showOnProfile: true,
+      archives: { where: { showOnProfile: false }, select: { id: true }, take: 1 },
       updatedAt: true,
       createdAt: true,
       dateDeveloped: true,
@@ -33,7 +33,7 @@ export default async function AllRollsPage() {
       _count: { select: { photos: true } },
       photos: {
         take: 1,
-        orderBy: { orderIndex: "asc" },
+        orderBy: [{ orderIndex: "asc" }, { createdAt: "asc" }],
         select: { url: true, thumbUrl: true, blurDataUrl: true },
       },
     },
@@ -41,7 +41,7 @@ export default async function AllRollsPage() {
 
   return (
     <div className="space-y-8">
-      <Reveal className="flex flex-col gap-4 border-b border-line pb-6 sm:flex-row sm:items-end sm:justify-between">
+      <Reveal className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-6">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
             Rolls
@@ -52,10 +52,12 @@ export default async function AllRollsPage() {
               : `${rolls.length} ${rolls.length === 1 ? "roll" : "rolls"} in your vault.`}
           </p>
         </div>
-        <ButtonLink href="/vault/rolls/new" className="shrink-0" variant="primary" size="sm">
-          <Plus className="h-4 w-4" />
+        {rolls.length > 0 && (
+          <ButtonLink href="/vault/rolls/new" className="shrink-0" variant="primary" size="sm">
+            <Plus className="h-4 w-4" />
             New roll
           </ButtonLink>
+        )}
       </Reveal>
 
       {rolls.length === 0 ? (

@@ -30,6 +30,9 @@ export function VaultChrome({
 
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat || event.isComposing) return;
+      // Keep shortcuts out of other dialogs, confirmation prompts and select menus.
+      if (!paletteOpen && document.querySelector('[role="dialog"],[role="alertdialog"],[role="listbox"],[role="menu"]')) return;
       const mod = event.metaKey || event.ctrlKey;
 
       if (mod && event.key.toLowerCase() === "k") {
@@ -40,7 +43,7 @@ export function VaultChrome({
 
       // Bare-letter shortcuts must never fire while the user is writing a
       // caption or a roll title.
-      if (mod || event.altKey || isTypingTarget(event.target)) return;
+      if (paletteOpen || mod || event.altKey || isTypingTarget(event.target)) return;
 
       if (event.key.toLowerCase() === "n") {
         event.preventDefault();
@@ -50,7 +53,7 @@ export function VaultChrome({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [router]);
+  }, [router, paletteOpen]);
 
   return (
     <>

@@ -16,6 +16,17 @@ RollVault is a beautiful, minimalist digital archive for analog photographers. O
 *   **Command Palette:** ⌘K to jump to any roll or archive.
 *   **Account Security:** Email verification, optional authenticator app MFA (TOTP), password reset, and login via email or username.
 
+## Sharing rolls
+
+Unlisted rolls and archives remain accessible to anyone who has their link.
+Unlisting an archive removes its rolls from the profile, pins and other public
+archives. The archive link still shows its members, except for rolls that were
+individually unlisted. Those require their own direct links.
+
+Append `#frame-2` to a roll URL to open the second frame in the viewer.
+The number follows the position in the strip, so reordering the roll can
+change which photo opens.
+
 ## Tech Stack
 
 *   **Framework:** [Next.js](https://nextjs.org/) (App Router)
@@ -74,8 +85,14 @@ RollVault's source is open so the community can follow along, report bugs, and c
     npx tsx scripts/seed-dev.ts
     ```
 
-> **Upgrading an existing deployment?** The schema and image pipeline both
-> changed — see [DEPLOYING.md](DEPLOYING.md) for the required steps.
+## Verification
+
+Run `npm run lint`, `npm test` and `npm run build` before deploying. The tests
+use temporary SQLite databases and simulate email delivery. For manual checks,
+try `/demo#frame-2` on a phone and with a keyboard, then verify a shared link
+in a signed-out browser after changing the roll's visibility.
+
+See [DEPLOYING.md](DEPLOYING.md) for deployment and rollback instructions.
 
 ## 📄 License
 

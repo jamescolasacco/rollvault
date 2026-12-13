@@ -1,5 +1,4 @@
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { requireVaultSession } from "@/lib/vaultSession";
 import { prisma } from "@/lib/prisma";
 import { Film, FolderHeart, Plus, ExternalLink } from "lucide-react";
 import { ButtonLink } from "@/components/ui/Button";
@@ -10,10 +9,12 @@ import { CreateArchiveButton } from "./CreateArchiveButton";
 
 const RECENT_LIMIT = 4;
 
+export const metadata = { title: "Your vault" };
+
 export default async function VaultPage() {
-  const session = await getServerSession(authOptions);
-  const userId = session!.user.id;
-  const username = session!.user.name!;
+  const session = await requireVaultSession();
+  const userId = session.user.id;
+  const username = session.user.name;
 
   // Counts come from the database rather than from reducing a fully-hydrated
   // list in JS, so the dashboard doesn't load every roll to render three
@@ -34,6 +35,7 @@ export default async function VaultPage() {
           coverImage: true,
           pinOrder: true,
           showOnProfile: true,
+          archives: { where: { showOnProfile: false }, select: { id: true }, take: 1 },
           filmStock: true,
           camera: true,
           lens: true,
@@ -42,7 +44,7 @@ export default async function VaultPage() {
           _count: { select: { photos: true } },
           photos: {
             take: 1,
-            orderBy: { orderIndex: "asc" },
+            orderBy: [{ orderIndex: "asc" }, { createdAt: "asc" }],
             select: { url: true, thumbUrl: true, blurDataUrl: true },
           },
         },
@@ -71,52 +73,38 @@ export default async function VaultPage() {
   ];
 
   return (
-    <div className="space-y-12">
-      <Reveal className="flex flex-col gap-5 border-b border-line pb-6 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-            Your vault
-          </h1>
-          <p className="mt-1 text-sm text-text-muted">
-            Everything you&apos;ve developed, in one place.
-          </p>
-        </div>
-        <ButtonLink href={`/u/${username}`} target="_blank" className="shrink-0" variant="secondary" size="sm">
-          View public profile
+    <div className="space-y-9 sm:space-y-12">
+      <Reveal>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Your vault</h1>
+          <ButtonLink href={`/u/${username}`} target="_blank" rel="noopener" variant="secondary" size="sm">
+            View public profile
             <ExternalLink className="h-3.5 w-3.5" />
           </ButtonLink>
-      </Reveal>
-
-      <Reveal delay={0.05} className="grid grid-cols-3 gap-3 sm:gap-4">
-        {stats.map((stat, i) => (
-          <div
-            key={stat.label}
-            className="rounded-xl border border-line bg-surface-raised p-4 sm:p-6"
-            style={{ transitionDelay: `${i * 40}ms` }}
-          >
-            <div
-              className={`text-2xl font-semibold tabular-nums sm:text-3xl ${
-                stat.accent ? "text-accent" : "text-text"
-              }`}
-            >
-              {stat.value.toLocaleString()}
+        </div>
+        <dl className="mt-6 grid grid-cols-3 divide-x divide-line rounded-xl border border-line bg-surface-raised py-4 sm:py-5">
+          {stats.map((stat) => (
+            <div key={stat.label} className="flex min-w-0 flex-col-reverse gap-2 px-2 text-center sm:px-6 sm:text-left">
+              <dt className="label-mono max-sm:tracking-[0.08em]">{stat.label}</dt>
+              <dd className={`text-xl font-semibold tabular-nums sm:text-3xl ${stat.accent ? "text-critical" : "text-text"}`}>
+                {stat.value.toLocaleString("en-US")}
+              </dd>
             </div>
-            <div className="label-mono mt-1">{stat.label}</div>
-          </div>
-        ))}
+          ))}
+        </dl>
       </Reveal>
 
-      <section className="space-y-5">
-        <Reveal delay={0.08}>
+      <section className="space-y-4">
+        <Reveal delay={0.05}>
           <SectionHeader
+            className="flex-row items-center justify-between sm:items-center"
             title="Recent rolls"
-            description="Your most recently updated work."
-            action={
+            action={rollCount > 0 && (
               <ButtonLink href="/vault/rolls/new" variant="primary" size="sm">
                 <Plus className="h-4 w-4" />
-                  New roll
-                </ButtonLink>
-            }
+                New roll
+              </ButtonLink>
+            )}
           />
         </Reveal>
 
@@ -145,7 +133,7 @@ export default async function VaultPage() {
               <Reveal delay={0.16} className="flex justify-center pt-2">
                 <ButtonLink href="/vault/rolls" variant="ghost" size="sm">
                   View all {rollCount} rolls
-                  </ButtonLink>
+                </ButtonLink>
               </Reveal>
             )}
           </>
@@ -155,9 +143,9 @@ export default async function VaultPage() {
       <section className="space-y-5">
         <Reveal delay={0.1}>
           <SectionHeader
+            className="flex-row items-center justify-between sm:items-center"
             title="Archives"
-            description="Group rolls into collections."
-            action={<CreateArchiveButton />}
+            action={archiveCount > 0 && <CreateArchiveButton />}
           />
         </Reveal>
 
@@ -166,7 +154,7 @@ export default async function VaultPage() {
             <EmptyState
               icon={FolderHeart}
               title="No archives yet"
-              description="Archives group rolls into a collection you can share as one link — a trip, a year, a body of work."
+              description="Group rolls from a trip, year or project and share them with one link."
               action={<CreateArchiveButton />}
             />
           </Reveal>
@@ -184,7 +172,7 @@ export default async function VaultPage() {
               <Reveal delay={0.18} className="flex justify-center pt-2">
                 <ButtonLink href="/vault/archives" variant="ghost" size="sm">
                   View all {archiveCount} archives
-                  </ButtonLink>
+                </ButtonLink>
               </Reveal>
             )}
           </>

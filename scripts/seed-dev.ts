@@ -11,11 +11,11 @@
  * Refuses to run against NODE_ENV=production.
  */
 
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient, type Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { readFile } from "fs/promises";
 import { join } from "path";
-import { processImage } from "../lib/images";
+import { deleteImageFiles, processImage, type ProcessedImage } from "../lib/images";
 
 const prisma = new PrismaClient();
 
@@ -98,34 +98,67 @@ async function main() {
 
   console.log(`Seeding @${USERNAME}...\n`);
 
-  const existing = await prisma.user.findUnique({
-    where: { username: USERNAME },
-    select: { id: true },
+  const existing = await prisma.user.findFirst({
+    where: { OR: [{ username: USERNAME }, { email: EMAIL }] },
+    select: { id: true, username: true, email: true },
   });
 
-  if (existing) {
-    // Cascades to rolls and photos, so re-seeding is idempotent.
-    await prisma.user.delete({ where: { id: existing.id } });
-    console.log("  removed previous seed user");
+  if (existing && (existing.username !== USERNAME || existing.email !== EMAIL)) {
+    throw new Error("A different account already uses the demo username or email. No data was changed.");
   }
 
-  const user = await prisma.user.create({
+  // Prepare every file before replacing a previous seed. The database swap
+  // is atomic, without holding the SQLite writer lock while encoding images.
+  const buffers = await Promise.all(SOURCE_IMAGES.map((path) => readFile(path)));
+  const password = await bcrypt.hash(PASSWORD, 10);
+  const images: ProcessedImage[] = [];
+  try {
+    for (const spec of ROLLS) {
+      for (let i = 0; i < spec.frames; i++) {
+        images.push(await processImage(buffers[i % buffers.length]));
+      }
+    }
+    await prisma.$transaction(async (tx) => {
+      if (existing) {
+        await tx.user.delete({
+          where: { id: existing.id, username: USERNAME, email: EMAIL },
+        });
+      }
+      await createSeed(tx, password, images);
+    });
+  } catch (error) {
+    await Promise.allSettled(images.map((image) => deleteImageFiles(image.url)));
+    throw error;
+  }
+
+  console.log(`\nSeeded ${ROLLS.length} rolls, ${images.length} frames and 3 archives.\n`);
+  console.log("Sign in with:");
+  console.log(`  identifier: ${USERNAME}  (or ${EMAIL})`);
+  console.log(`  password:   ${PASSWORD}`);
+  console.log(`\nPublic profile: /u/${USERNAME}`);
+}
+
+async function createSeed(
+  tx: Prisma.TransactionClient,
+  password: string,
+  images: ProcessedImage[]
+) {
+  const user = await tx.user.create({
     data: {
       email: EMAIL,
       username: USERNAME,
-      password: await bcrypt.hash(PASSWORD, 10),
+      password,
       emailVerified: true,
       tier: "FREE",
       bio: "Analog photographer. Mostly 35mm, mostly at dusk.",
     },
   });
 
-  const buffers = await Promise.all(SOURCE_IMAGES.map((path) => readFile(path)));
-
-  const createdRolls: { id: string; title: string }[] = [];
+  const createdRolls: { id: string }[] = [];
+  let offset = 0;
 
   for (const spec of ROLLS) {
-    const roll = await prisma.roll.create({
+    const roll = await tx.roll.create({
       data: {
         userId: user.id,
         slug: slug(),
@@ -140,31 +173,21 @@ async function main() {
         dateDeveloped: new Date(
           Date.now() - Math.floor(Math.random() * 240) * 24 * 60 * 60 * 1000
         ),
-      },
-    });
-
-    for (let i = 0; i < spec.frames; i += 1) {
-      const processed = await processImage(buffers[i % buffers.length]);
-      await prisma.photo.create({
-        data: {
-          rollId: roll.id,
-          url: processed.url,
-          displayUrl: processed.displayUrl,
-          thumbUrl: processed.thumbUrl,
-          width: processed.width,
-          height: processed.height,
-          blurDataUrl: processed.blurDataUrl,
-          orderIndex: i,
-          caption: i === 0 ? "First frame off the roll." : null,
+        photos: {
+          create: images.slice(offset, offset + spec.frames).map((image, index) => ({
+            ...image,
+            orderIndex: index,
+            caption: index === 0 ? "First frame off the roll." : null,
+          })),
         },
-      });
-    }
-
-    createdRolls.push({ id: roll.id, title: roll.title });
-    console.log(`  ${spec.title} — ${spec.frames} frame(s)`);
+      },
+      select: { id: true },
+    });
+    offset += spec.frames;
+    createdRolls.push(roll);
   }
 
-  const travel = await prisma.archive.create({
+  await tx.archive.create({
     data: {
       userId: user.id,
       title: "Travel 2026",
@@ -175,7 +198,7 @@ async function main() {
     },
   });
 
-  await prisma.archive.create({
+  await tx.archive.create({
     data: {
       userId: user.id,
       title: "Black & White",
@@ -184,7 +207,7 @@ async function main() {
     },
   });
 
-  await prisma.archive.create({
+  await tx.archive.create({
     data: {
       userId: user.id,
       title: "Unlisted Work",
@@ -192,12 +215,6 @@ async function main() {
       showOnProfile: false,
     },
   });
-
-  console.log(`\nSeeded archive "${travel.title}" and two more.\n`);
-  console.log("Sign in with:");
-  console.log(`  identifier: ${USERNAME}  (or ${EMAIL})`);
-  console.log(`  password:   ${PASSWORD}`);
-  console.log(`\nPublic profile: /u/${USERNAME}`);
 }
 
 main()

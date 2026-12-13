@@ -31,7 +31,7 @@ export const viewport: Viewport = {
   themeColor: "#0c0c0f",
 };
 
-const APP_URL = process.env.APP_BASE_URL || "http://localhost:3012";
+const APP_URL = process.env.APP_BASE_URL || process.env.NEXTAUTH_URL || "http://localhost:3012";
 
 export const metadata: Metadata = {
   metadataBase: new URL(APP_URL),
@@ -53,24 +53,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <head>
-        {/* Entrance animations are an enhancement, never a precondition for
-            seeing the page. Framer Motion emits `initial` as inline style
-            during SSR, so if the bundle fails or scripting is off, content
-            would otherwise stay at opacity 0 forever. */}
-        <noscript>
-          <style
-            dangerouslySetInnerHTML={{
-              __html:
-                "[data-reveal]{opacity:1!important;transform:none!important}",
-            }}
-          />
-        </noscript>
-      </head>
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} ${sourceSerif.variable} min-h-dvh bg-surface text-text antialiased`}
-      >
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} ${sourceSerif.variable}`}>
+      <body className="min-h-dvh bg-surface text-text antialiased">
         {/* Opacity is driven by --grain-opacity, which gallery surfaces set
             to 0. One element, no conditional render, no grain over photos. */}
         <div className="film-grain" aria-hidden />

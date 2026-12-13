@@ -5,12 +5,19 @@ import { prisma } from "@/lib/prisma";
 import { validatePassword } from "@/lib/account";
 import { hashSecret } from "@/lib/accountSecurity";
 
+function invalidLink() {
+  return NextResponse.json(
+    { code: "INVALID_LINK", message: "This reset link is invalid or has expired." },
+    { status: 400 }
+  );
+}
+
 export async function POST(req: Request) {
   try {
-    const { token, password } = await req.json();
+    const { token, password } = (await req.json().catch(() => null)) ?? {};
 
-    if (!token || typeof token !== "string") {
-      return NextResponse.json({ message: "Invalid reset token." }, { status: 400 });
+    if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) {
+      return invalidLink();
     }
 
     const passwordError = validatePassword(password);
@@ -25,10 +32,7 @@ export async function POST(req: Request) {
     });
 
     if (!resetRecord || resetRecord.usedAt || resetRecord.expiresAt <= new Date()) {
-      return NextResponse.json(
-        { message: "This reset link is invalid or has expired." },
-        { status: 400 }
-      );
+      return invalidLink();
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -44,6 +48,7 @@ export async function POST(req: Request) {
         where: { id: resetRecord.userId },
         data: {
           password: hashedPassword,
+          totpPendingSecret: null,
           failedSignInAttempts: 0,
           lockoutUntil: null,
         },
@@ -57,7 +62,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ message: "Password updated successfully." });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
-      return NextResponse.json({ message: "This reset link is invalid or has expired." }, { status: 400 });
+      return invalidLink();
     }
     console.error("Reset password error", error);
     return NextResponse.json({ message: "Unable to reset password." }, { status: 500 });

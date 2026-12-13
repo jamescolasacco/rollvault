@@ -99,3 +99,8 @@ export function hasAtLeastOneIdentifierCandidate(
 ): boolean {
   return Boolean(candidates.email || candidates.username);
 }
+
+// Authenticator apps and password managers commonly group digits on paste.
+export function normalizeOneTimeCode(value: string): string {
+  return value.replace(/\D/g, "").slice(0, 6);
+}

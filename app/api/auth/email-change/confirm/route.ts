@@ -4,14 +4,15 @@ import { prisma } from "@/lib/prisma";
 import { hashSecret } from "@/lib/accountSecurity";
 
 function buildRedirect(req: Request, status: "success" | "invalid" | "expired" | "taken") {
-  const url = new URL("/login", req.url);
+  const url = new URL("/login", process.env.APP_BASE_URL || process.env.NEXTAUTH_URL || req.url);
   url.searchParams.set("emailChange", status);
   return NextResponse.redirect(url, 303);
 }
 
 export async function GET(req: Request) {
-  const url = new URL(req.url);
-  url.pathname = "/confirm-email";
+  const url = new URL("/confirm-email", process.env.APP_BASE_URL || process.env.NEXTAUTH_URL || req.url);
+  const token = new URL(req.url).searchParams.get("token");
+  if (token) url.searchParams.set("token", token);
   return NextResponse.redirect(url);
 }
 

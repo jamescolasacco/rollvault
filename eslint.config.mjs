@@ -8,6 +8,9 @@ const eslintConfig = defineConfig([
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:
+    // Independent worktrees and the separate reel project have their own builds.
+    ".claude/worktrees/**",
+    "studio/**",
     ".next/**",
     "out/**",
     "build/**",

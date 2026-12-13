@@ -8,18 +8,18 @@ import { ArrowDown, ArrowUp, Pin, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { imageSrc } from "@/lib/imageUrl";
 import { transition } from "@/lib/motion";
+import { Input } from "@/components/ui/Field";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { toast } from "@/components/ui/Toast";
 
-export const MAX_PINS = 3;
+import { MAX_PINNED_ROLLS as MAX_PINS } from "@/lib/rollPins";
 
 export interface PinnableRoll {
   id: string;
   title: string;
   pinOrder: number | null;
   coverImage: string | null;
-  showOnProfile: boolean;
-  photos: { url: string; thumbUrl: string | null; blurDataUrl: string | null }[];
+  photos: { url: string; thumbUrl: string | null }[];
 }
 
 /**
@@ -35,87 +35,53 @@ export default function PinnedRollsManager({
   initialRolls: PinnableRoll[];
 }) {
   const router = useRouter();
-  const [rolls, setRolls] = React.useState(initialRolls);
-
-  const pinned = React.useMemo(
-    () =>
-      rolls
-        .filter((roll) => roll.pinOrder !== null)
-        .sort((a, b) => (a.pinOrder ?? 0) - (b.pinOrder ?? 0)),
-    [rolls]
+  const [pending, startTransition] = React.useTransition();
+  const [query, setQuery] = React.useState("");
+  // The server sends only effectively listed rolls, ordered by pin position.
+  const [pinned, setPinned] = React.useOptimistic(
+    initialRolls.filter((roll) => roll.pinOrder !== null).slice(0, MAX_PINS)
   );
+  const pinnable = initialRolls.filter((roll) => !pinned.some((pin) => pin.id === roll.id));
+  const matches = pinnable.filter((roll) => roll.title.toLowerCase().includes(query.trim().toLowerCase()));
 
-  const pinnable = rolls.filter(
-    (roll) => roll.pinOrder === null && roll.showOnProfile
-  );
-
-  const persist = async (next: PinnableRoll[], previous: PinnableRoll[]) => {
-    setRolls(next);
-    try {
-      const res = await fetch("/api/user/pinned", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          updates: next.map((roll) => ({ id: roll.id, pinOrder: roll.pinOrder })),
-        }),
-      });
-      if (!res.ok) throw new Error((await res.text()) || "Couldn't save pins.");
-      router.refresh();
-    } catch (err) {
-      setRolls(previous);
-      toast.error(err instanceof Error ? err.message : "Couldn't save pins.");
-    }
-  };
-
-  /** Renumber pins to 1..n so the server's uniqueness check always passes. */
-  const withOrder = (ordered: PinnableRoll[], rest: PinnableRoll[]) => [
-    ...ordered.map((roll, i) => ({ ...roll, pinOrder: i + 1 })),
-    ...rest,
-  ];
-
-  const unpin = (id: string) => {
-    const previous = rolls;
-    const nextPinned = pinned.filter((roll) => roll.id !== id);
-    const rest = rolls
-      .filter((roll) => roll.pinOrder === null || roll.id === id)
-      .map((roll) => (roll.id === id ? { ...roll, pinOrder: null } : roll));
-    void persist(withOrder(nextPinned, rest), previous);
-  };
-
-  const pin = (id: string) => {
-    if (pinned.length >= MAX_PINS) {
-      toast.error(`You can pin up to ${MAX_PINS} rolls`, {
-        description: "Unpin one to make room.",
-      });
-      return;
-    }
-    const previous = rolls;
-    const target = rolls.find((roll) => roll.id === id);
-    if (!target) return;
-
-    const nextPinned = [...pinned, target];
-    const rest = rolls.filter(
-      (roll) => roll.pinOrder === null && roll.id !== id
-    );
-    void persist(withOrder(nextPinned, rest), previous);
+  const persist = (next: PinnableRoll[]) => {
+    if (pending) return;
+    const updates = [
+      ...next.map((roll, i) => ({ id: roll.id, pinOrder: i + 1 })),
+      ...pinned.filter((roll) => !next.includes(roll)).map((roll) => ({ id: roll.id, pinOrder: null })),
+    ];
+    startTransition(async () => {
+      setPinned(next);
+      try {
+        const res = await fetch("/api/user/pinned", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ updates, previousPins: pinned.map((roll) => roll.id) }),
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          toast.error(data.error || "Couldn't save pins.");
+        } else {
+          setQuery("");
+        }
+      } catch {
+        toast.error("Couldn't save pins. Check your connection and try again.");
+      } finally {
+        startTransition(() => router.refresh());
+      }
+    });
   };
 
   const move = (index: number, direction: -1 | 1) => {
     const target = index + direction;
     if (target < 0 || target >= pinned.length) return;
-
-    const previous = rolls;
-    const nextPinned = [...pinned];
-    [nextPinned[index], nextPinned[target]] = [
-      nextPinned[target],
-      nextPinned[index],
-    ];
-    const rest = rolls.filter((roll) => roll.pinOrder === null);
-    void persist(withOrder(nextPinned, rest), previous);
+    const next = [...pinned];
+    [next[index], next[target]] = [next[target], next[index]];
+    persist(next);
   };
 
   return (
-    <div className="space-y-4 rounded-xl border border-line bg-surface-raised p-6">
+    <div aria-busy={pending} className="space-y-4 rounded-xl border border-line bg-surface-raised p-4 sm:p-6">
       <div>
         <h2 className="font-semibold tracking-tight">Pinned rolls</h2>
         <p className="mt-1 text-sm text-text-muted">
@@ -125,7 +91,7 @@ export default function PinnedRollsManager({
 
       {pinned.length === 0 ? (
         <p className="rounded-lg border border-dashed border-line px-4 py-6 text-center text-sm text-text-faint">
-          Nothing pinned yet.
+          {pinnable.length ? "Nothing pinned yet." : "Only rolls visible on your public profile can be pinned."}
         </p>
       ) : (
         <ul className="space-y-2">
@@ -143,13 +109,13 @@ export default function PinnedRollsManager({
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, height: 0 }}
                   transition={transition}
-                  className="flex items-center gap-3 rounded-lg border border-pin/25 bg-pin-soft p-2.5"
+                  className="flex items-center gap-1.5 rounded-lg border border-pin/25 bg-pin-soft p-2.5"
                 >
                   <span className="w-4 shrink-0 text-center font-mono text-[11px] text-pin tabular-nums">
                     {index + 1}
                   </span>
 
-                  <div className="relative h-10 w-14 shrink-0 overflow-hidden rounded bg-surface-inset">
+                  <div className="relative mr-1 hidden h-10 w-14 shrink-0 overflow-hidden rounded bg-surface-inset min-[430px]:block">
                     {cover && (
                       <Image
                         src={cover}
@@ -169,7 +135,7 @@ export default function PinnedRollsManager({
                     <IconButton
                       label={`Move ${roll.title} up`}
                       tooltip="Move up"
-                      disabled={index === 0}
+                      disabled={pending || index === 0}
                       onClick={() => move(index, -1)}
                     >
                       <ArrowUp className="h-3.5 w-3.5" />
@@ -177,7 +143,7 @@ export default function PinnedRollsManager({
                     <IconButton
                       label={`Move ${roll.title} down`}
                       tooltip="Move down"
-                      disabled={index === pinned.length - 1}
+                      disabled={pending || index === pinned.length - 1}
                       onClick={() => move(index, 1)}
                     >
                       <ArrowDown className="h-3.5 w-3.5" />
@@ -185,7 +151,8 @@ export default function PinnedRollsManager({
                     <IconButton
                       label={`Unpin ${roll.title}`}
                       tooltip="Unpin"
-                      onClick={() => unpin(roll.id)}
+                      disabled={pending}
+                      onClick={() => persist(pinned.filter((pin) => pin.id !== roll.id))}
                     >
                       <X className="h-3.5 w-3.5" />
                     </IconButton>
@@ -200,12 +167,23 @@ export default function PinnedRollsManager({
       {pinned.length < MAX_PINS && pinnable.length > 0 && (
         <div className="space-y-2 border-t border-line pt-4">
           <p className="label-mono">Add a pin</p>
-          <div className="flex flex-wrap gap-2">
-            {pinnable.slice(0, 12).map((roll) => (
+          {(pinnable.length > 12 || query) && (
+            <Input
+              type="search"
+              aria-label="Find a roll to pin"
+              placeholder="Find a roll…"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          )}
+          <div className="flex max-h-56 flex-wrap gap-2 overflow-y-auto p-1">
+            {!matches.length && <p className="text-sm text-text-muted">No matching rolls.</p>}
+            {matches.map((roll) => (
               <button
                 key={roll.id}
                 type="button"
-                onClick={() => pin(roll.id)}
+                disabled={pending}
+                onClick={() => persist([...pinned, roll])}
                 className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs text-text-muted transition-colors hover:border-line-strong hover:text-text"
               >
                 <Pin className="h-3 w-3" />
@@ -240,7 +218,7 @@ function IconButton({
         disabled={disabled}
         onClick={onClick}
         className={cn(
-          "rounded p-1.5 text-text-muted transition-colors",
+          "rounded p-2.5 text-text-muted transition-colors",
           "hover:bg-surface-hover hover:text-text",
           "disabled:pointer-events-none disabled:opacity-30"
         )}

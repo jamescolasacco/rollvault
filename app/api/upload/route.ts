@@ -1,35 +1,37 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
+import { v5 as uuidv5 } from "uuid";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { deleteImageFiles, processImage, validateUploadFile } from "@/lib/images";
+import { imageReadError, readUploadForm } from "@/lib/uploadForm";
 import { buildUploadVerificationMessage } from "@/lib/uploadVerification";
 
 const FREE_TIER_PHOTO_LIMIT = 1000;
-
-/** orderIndex is a Prisma Int: 32-bit signed. */
 const MAX_ORDER_INDEX = 2_147_483_647;
+const UPLOAD_ID = /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i;
 
-/**
- * Single-file upload.
- *
- * This route used to take the whole batch in one request, which meant a
- * 50-file upload was one opaque spinner and a single unreadable file failed
- * all fifty. One file per request gives the client real per-file progress
- * (via XHR upload events, which fetch cannot report) and lets a failure be
- * retried on its own.
- */
+function vaultFull() {
+  return NextResponse.json(
+    { error: `Vault is full — the free plan holds ${FREE_TIER_PHOTO_LIMIT} photos. Delete some frames to make room.` },
+    { status: 403 }
+  );
+}
+
 export async function POST(req: Request) {
+  let pendingFile: string | null = null;
   try {
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const formData = await req.formData();
+    const formData = await readUploadForm(req);
+    if (formData instanceof NextResponse) return formData;
     const rollId = formData.get("rollId");
     const file = formData.get("file");
     const requestedIndexField = formData.get("orderIndex");
+    const uploadId = formData.get("uploadId");
 
     if (typeof rollId !== "string" || !rollId) {
       return NextResponse.json({ error: "Missing rollId" }, { status: 400 });
@@ -38,8 +40,16 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Missing file" }, { status: 400 });
     }
 
-    // Optional: the position the client queued this file for. Without it the
-    // frame is appended, which is what older clients expect.
+    // A retry after a lost response must not create a second frame. Scope the
+    // optional upload key to the roll and keep the database's UUID format.
+    let id: string | undefined;
+    if (uploadId !== null) {
+      if (typeof uploadId !== "string" || !UPLOAD_ID.test(uploadId)) {
+        return NextResponse.json({ error: "Invalid upload id." }, { status: 400 });
+      }
+      id = uuidv5(`rollvault:${rollId}:${uploadId.toLowerCase()}`, uuidv5.URL);
+    }
+
     let requestedIndex: number | null = null;
     if (requestedIndexField !== null) {
       const parsed =
@@ -57,100 +67,79 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: validationError }, { status: 400 });
     }
 
+    const userId = session.user.id;
     const roll = await prisma.roll.findUnique({
-      where: { id: rollId },
-      select: {
-        userId: true,
-        user: { select: { id: true, tier: true, emailVerified: true } },
-      },
+      where: { id: rollId, userId },
+      select: { user: { select: { tier: true, emailVerified: true } } },
     });
 
-    if (!roll || roll.userId !== session.user.id) {
+    if (!roll) {
       return NextResponse.json({ error: "Roll not found" }, { status: 404 });
     }
-
-    const lockMessage = buildUploadVerificationMessage({
-      emailVerified: roll.user.emailVerified,
-    });
+    const lockMessage = buildUploadVerificationMessage(roll.user);
     if (lockMessage) {
       return NextResponse.json({ error: lockMessage }, { status: 403 });
     }
-
-    if (roll.user.tier === "FREE") {
-      const totalPhotos = await prisma.photo.count({
-        where: { roll: { userId: roll.user.id } },
-      });
-      if (totalPhotos >= FREE_TIER_PHOTO_LIMIT) {
-        return NextResponse.json(
-          {
-            error: `Vault is full — the free plan holds ${FREE_TIER_PHOTO_LIMIT} photos. Delete some frames to make room.`,
-          },
-          { status: 403 }
-        );
-      }
+    if (id) {
+      const existing = await prisma.photo.findUnique({ where: { id, rollId } });
+      if (existing) return NextResponse.json({ photo: existing });
     }
-
-    const buffer = Buffer.from(await file.arrayBuffer());
+    const isFree = roll.user.tier === "FREE";
+    const owned = { roll: { userId } };
+    if (isFree && await prisma.photo.count({ where: owned }) >= FREE_TIER_PHOTO_LIMIT) {
+      return vaultFull();
+    }
 
     let processed;
     try {
-      processed = await processImage(buffer);
+      processed = await processImage(Buffer.from(await file.arrayBuffer()));
+      pendingFile = processed.url;
     } catch {
-      return NextResponse.json(
-        { error: "That file couldn't be read as an image." },
-        { status: 400 }
-      );
+      return imageReadError(file);
     }
 
-    // Order is assigned inside a transaction rather than read-then-write,
-    // because the client uploads several files concurrently and two of them
-    // must never end up with the same index.
-    //
-    // The client sends the position each file was queued for, so a batch
-    // keeps its filename order however the uploads finish. That position is
-    // used only while it is free. If something already holds it (a tab with
-    // a stale frame list, say), the frame is appended instead, as every
-    // upload was before, rather than stored as a duplicate.
-    const photo = await prisma.$transaction(async (tx) => {
-      if (roll.user.tier === "FREE" && await tx.photo.count({ where: { roll: { userId: roll.userId } } }) >= FREE_TIER_PHOTO_LIMIT) return null;
-      await tx.roll.update({ where: { id: rollId }, data: { updatedAt: new Date() } });
+    // A batch can finish out of order. Reserve the client's requested slot
+    // when free, falling back to append if another upload already claimed it.
+    const result = await prisma.$transaction(async (tx) => {
+      if (id) {
+        const existing = await tx.photo.findUnique({ where: { id, rollId } });
+        if (existing) return { photo: existing };
+      }
+      if (isFree && await tx.photo.count({ where: owned }) >= FREE_TIER_PHOTO_LIMIT) {
+        return { error: vaultFull() };
+      }
 
       let orderIndex = requestedIndex;
-      if (
-        orderIndex === null ||
-        (await tx.photo.count({ where: { rollId, orderIndex } })) > 0
-      ) {
+      if (orderIndex === null || await tx.photo.count({ where: { rollId, orderIndex } })) {
         const last = await tx.photo.findFirst({
           where: { rollId },
           orderBy: { orderIndex: "desc" },
           select: { orderIndex: true },
         });
         orderIndex = (last?.orderIndex ?? -1) + 1;
+        if (orderIndex > MAX_ORDER_INDEX) {
+          return { error: NextResponse.json({ error: "Reorder this roll before adding more frames." }, { status: 409 }) };
+        }
       }
-
-      return tx.photo.create({
-        data: {
-          rollId,
-          url: processed.url,
-          displayUrl: processed.displayUrl,
-          thumbUrl: processed.thumbUrl,
-          width: processed.width,
-          height: processed.height,
-          blurDataUrl: processed.blurDataUrl,
-          orderIndex,
-        },
+      const changed = await tx.roll.updateMany({
+        where: { id: rollId, userId },
+        data: { updatedAt: new Date() },
       });
-    }).catch(async error => {
-      await deleteImageFiles(processed.url);
-      throw error;
+      if (!changed.count) {
+        return { error: NextResponse.json({ error: "Roll not found" }, { status: 404 }) };
+      }
+      const photo = await tx.photo.create({ data: { id, rollId, ...processed, orderIndex } });
+      return { photo };
     });
-    if (!photo) {
-      await deleteImageFiles(processed.url);
-      return NextResponse.json({ error: "Vault is full. Delete frames to make room." }, { status: 403 });
-    }
-    return NextResponse.json({ photo });
+
+    if (result.error) return result.error;
+    if (result.photo.url === processed.url) pendingFile = null;
+    return NextResponse.json({ photo: result.photo });
   } catch (error) {
     console.error("Upload error", error);
     return NextResponse.json({ error: "Upload failed" }, { status: 500 });
+  } finally {
+    // A concurrent retry or a database failure can leave new files unused.
+    if (pendingFile) await deleteImageFiles(pendingFile);
   }
 }

@@ -4,6 +4,8 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import sharp from "sharp";
 import { buildUploadVerificationMessage } from "@/lib/uploadVerification";
+import { imageReadError, readUploadForm } from "@/lib/uploadForm";
+import { validateUploadFile } from "@/lib/uploadLimits";
 
 const MAX_AVATAR_SIZE_BYTES = 10 * 1024 * 1024;
 
@@ -36,29 +38,33 @@ export async function POST(req: Request) {
             return NextResponse.json({ error: uploadLockMessage }, { status: 403 });
         }
 
-        const formData = await req.formData();
-        const file = formData.get("file") as File;
+        const formData = await readUploadForm(req, MAX_AVATAR_SIZE_BYTES);
+        if (formData instanceof NextResponse) return formData;
+        const file = formData.get("file");
 
-        if (!file) {
+        if (!(file instanceof File)) {
             return NextResponse.json({ error: "No file provided" }, { status: 400 });
-        }
-
-        if (!file.type.startsWith("image/")) {
-            return NextResponse.json({ error: "Unsupported file type." }, { status: 400 });
         }
 
         if (file.size > MAX_AVATAR_SIZE_BYTES) {
             return NextResponse.json({ error: "Avatar must be 10MB or less." }, { status: 400 });
         }
+        const invalid = validateUploadFile(file);
+        if (invalid) return NextResponse.json({ error: invalid }, { status: 400 });
 
         const bytes = await file.arrayBuffer();
         const buffer = Buffer.from(bytes);
 
-        // Optimize and crop to square with Sharp
-        const optimizedBuffer = await sharp(buffer)
-            .resize(400, 400, { fit: "cover" }) // 400x400 square avatar
-            .jpeg({ quality: 80, progressive: true }) // Convert to high quality JPEG
-            .toBuffer();
+        let optimizedBuffer;
+        try {
+            optimizedBuffer = await sharp(buffer)
+                .rotate()
+                .resize(400, 400, { fit: "cover" })
+                .jpeg({ quality: 80, progressive: true })
+                .toBuffer();
+        } catch {
+            return imageReadError(file);
+        }
 
         // Convert the optimized buffer to a Base64 Data URL to bypass Next.js static asset limitations in production
         const base64Image = `data:image/jpeg;base64,${optimizedBuffer.toString("base64")}`;

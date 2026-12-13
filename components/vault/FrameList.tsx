@@ -9,9 +9,10 @@ import {
   type DraggableProvidedDragHandleProps,
 } from "@hello-pangea/dnd";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowDown, ArrowUp, Check, GripVertical, Images, Loader2, Pencil, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, GripVertical, Images, Loader2, Pencil, Trash2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { imageSrc } from "@/lib/imageUrl";
+import { MAX_BULK_DELETE } from "@/lib/uploadLimits";
 import { transition } from "@/lib/motion";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/primitives";
@@ -27,10 +28,12 @@ export interface EditorPhoto extends GalleryPhoto {
 export function FrameList({
   photos,
   onChange,
+  onDeleted,
   reorderLocked = false,
 }: {
   photos: EditorPhoto[];
   onChange: React.Dispatch<React.SetStateAction<EditorPhoto[]>>;
+  onDeleted: (photos: EditorPhoto[]) => void;
   /**
    * Set while uploads are in flight. Their frames were given positions when
    * they were queued, and a reorder renumbers only the frames already here,
@@ -44,6 +47,11 @@ export function FrameList({
   const selected = new Set(photos.filter(p => selection.has(p.id)).map(p => p.id));
   const [ordering, setOrdering] = React.useState(false);
   const locked = ordering || reorderLocked;
+
+  const clearSelection = () => {
+    setSelected(new Set());
+    setLastClicked(null);
+  };
 
   const toggleSelect = (id: string, shiftKey: boolean) => {
     setSelected((current) => {
@@ -63,24 +71,42 @@ export function FrameList({
       else next.add(id);
       return next;
     });
-    setLastClicked(id);
+    if (!shiftKey || !lastClicked) setLastClicked(id);
+  };
+
+  // Apply only the positions. A caption save or an upload can finish between
+  // the initial drag and a rollback, so replacing the entire list loses work.
+  const applyOrder = (ordered: EditorPhoto[]) => {
+    const positions = new Map(ordered.map((photo) => [photo.id, photo.orderIndex]));
+    onChange((current) =>
+      current
+        .map((photo) => ({
+          ...photo,
+          orderIndex: positions.get(photo.id) ?? photo.orderIndex,
+        }))
+        .sort((a, b) => a.orderIndex - b.orderIndex)
+    );
   };
 
   const persistOrder = async (ordered: EditorPhoto[]) => {
     setOrdering(true);
+    applyOrder(ordered);
     try {
       const res = await fetch("/api/photos/reorder", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          previousOrder: photos.map((photo) => photo.id),
           updates: ordered.map((photo, i) => ({ id: photo.id, orderIndex: i })),
         }),
       });
-      if (!res.ok) throw new Error();
-      const positions = new Map(ordered.map((p, i) => [p.id, i]));
-      onChange(current => current.map(p => ({ ...p, orderIndex: positions.get(p.id) ?? p.orderIndex })).sort((a, b) => a.orderIndex - b.orderIndex));
-    } catch {
-      toast.error("Couldn't save the new order. Try again.");
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Couldn't save the new order. Try again.");
+      }
+    } catch (error) {
+      applyOrder(photos);
+      toast.error(error instanceof Error ? error.message : "Couldn't save the new order.");
     } finally {
       setOrdering(false);
     }
@@ -102,67 +128,63 @@ export function FrameList({
     void persistOrder(reindexed);
   };
 
-  const deleteOne = (photo: EditorPhoto, index: number) => {
+  const deleteFrames = (ids: string[], index?: number) => {
+    if (ids.length > MAX_BULK_DELETE) {
+      toast.error(`Select up to ${MAX_BULK_DELETE} frames at a time.`);
+      return;
+    }
+    const count = `${ids.length} ${ids.length === 1 ? "frame" : "frames"}`;
+    const label = index === undefined ? count : `frame ${index + 1}`;
     confirm({
-      title: `Delete frame ${index + 1}?`,
-      consequence:
-        "The image file is permanently removed from your vault. This can't be undone.",
-      confirmLabel: "Delete frame",
+      title: `Delete ${label}?`,
+      consequence: ids.length === 1
+        ? "The image file is permanently removed from your vault. This can't be undone."
+        : "The image files are permanently removed from your vault. This can't be undone.",
+      confirmLabel: ids.length === 1 ? "Delete frame" : `Delete ${ids.length}`,
       onConfirm: async () => {
-        const previous = photos;
-        onChange(photos.filter((p) => p.id !== photo.id));
         try {
-          const res = await fetch(`/api/photos/${photo.id}`, { method: "DELETE" });
-          if (!res.ok) throw new Error();
-          toast.success("Frame deleted");
-        } catch {
-          onChange(previous);
-          toast.error("Couldn't delete that frame");
+          const res = ids.length === 1
+            ? await fetch(`/api/photos/${ids[0]}`, { method: "DELETE" })
+            : await fetch("/api/photos/bulk", {
+                method: "DELETE",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ ids }),
+              });
+          if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.error || `Couldn't delete ${label}.`);
+          }
+          const deleted = new Set(ids);
+          onChange((current) => current.filter((p) => !deleted.has(p.id)));
+          onDeleted(photos.filter((photo) => deleted.has(photo.id)));
+          setSelected((current) => new Set([...current].filter((id) => !deleted.has(id))));
+          if (lastClicked && deleted.has(lastClicked)) setLastClicked(null);
+          toast.success(ids.length === 1 ? "Frame deleted" : `${count} deleted`);
+        } catch (error) {
+          toast.error(error instanceof Error ? error.message : `Couldn't delete ${label}.`);
         }
       },
     });
   };
-
-  const deleteSelected = () => {
-    const ids = [...selected];
-    confirm({
-      title: `Delete ${ids.length} ${ids.length === 1 ? "frame" : "frames"}?`,
-      consequence:
-        "The image files are permanently removed from your vault. This can't be undone.",
-      confirmLabel: `Delete ${ids.length}`,
-      onConfirm: async () => {
-        const previous = photos;
-        onChange(photos.filter((p) => !selected.has(p.id)));
-        try {
-          const res = await fetch("/api/photos/bulk", {
-            method: "DELETE",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ ids }),
-          });
-          if (!res.ok) throw new Error();
-          setSelected(new Set());
-          toast.success(`${ids.length} ${ids.length === 1 ? "frame" : "frames"} deleted`);
-        } catch {
-          onChange(previous);
-          toast.error("Couldn't delete those frames");
-        }
-      },
-    });
-  };
-
 
   if (photos.length === 0) {
     return (
       <EmptyState
         icon={Images}
         title="Empty roll"
-        description="Drop your scans into the panel above and they'll appear here, ready to reorder and caption."
+        description="Choose Add frames to upload your scans. You can reorder them and add captions here."
       />
     );
   }
 
   return (
     <>
+      {locked && (
+        <p role="status" className="mb-3 text-xs text-text-muted">
+          {ordering ? "Saving order…" : "Reordering is available once uploads finish."}
+        </p>
+      )}
+
       {/* Selection toolbar */}
       <AnimatePresence>
         {selected.size > 0 && (
@@ -171,27 +193,34 @@ export function FrameList({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={transition}
-            className="sticky top-20 z-20 mb-3 flex items-center gap-3 rounded-lg border border-accent-line bg-surface-overlay/95 p-2.5 shadow-elev-3 backdrop-blur-sm"
+            className="sticky top-20 z-20 mb-3 flex flex-wrap items-center gap-1 sm:gap-3 rounded-lg border border-accent-line bg-surface-overlay/95 p-2.5 shadow-elev-3 backdrop-blur-sm"
           >
-            <span className="pl-1 text-sm font-medium text-text">
+            <span role="status" className="flex-1 whitespace-nowrap pl-1 text-sm font-medium text-text max-[400px]:basis-full">
               {selected.size} selected
             </span>
-            <div className="flex-1" />
             <Button
               size="sm"
               variant="ghost"
-              onClick={() => setSelected(new Set())}
+              onClick={clearSelection}
             >
               Clear
             </Button>
             <Button
               size="sm"
               variant="ghost"
-              onClick={() => setSelected(new Set(photos.map((p) => p.id)))}
+              onClick={() => {
+                setSelected(new Set(photos.slice(0, MAX_BULK_DELETE).map((p) => p.id)));
+                setLastClicked(null);
+              }}
             >
-              Select all
+              {photos.length > MAX_BULK_DELETE ? `First ${MAX_BULK_DELETE}` : "Select all"}
             </Button>
-            <Button size="sm" variant="danger" onClick={deleteSelected}>
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={ordering}
+              onClick={() => deleteFrames([...selected])}
+            >
               <Trash2 className="h-3.5 w-3.5" />
               Delete
             </Button>
@@ -229,12 +258,12 @@ export function FrameList({
                         dragHandleProps={draggable.dragHandleProps}
                         onCaptionSaved={(caption) =>
                           onChange(
-                            photos.map((p) =>
+                            (current) => current.map((p) =>
                               p.id === photo.id ? { ...p, caption } : p
                             )
                           )
                         }
-                        onDelete={() => deleteOne(photo, index)}
+                        onDelete={ordering ? undefined : () => deleteFrames([photo.id], index)}
                       />
                     </div>
                   )}
@@ -272,19 +301,32 @@ function FrameRow({
   moveDown?: () => void;
   dragHandleProps: DraggableProvidedDragHandleProps | null | undefined;
   onCaptionSaved: (caption: string | null) => void;
-  onDelete: () => void;
+  onDelete?: () => void;
 }) {
   const [editing, setEditing] = React.useState(false);
   const [caption, setCaption] = React.useState(photo.caption ?? "");
   const [saving, setSaving] = React.useState(false);
+  const [saveFailed, setSaveFailed] = React.useState(false);
+  const captionButton = React.useRef<HTMLButtonElement>(null);
+  const captionInput = React.useRef<HTMLInputElement>(null);
+  const closing = React.useRef(false);
 
-  const save = async () => {
+  const finishEdit = (returnFocus: boolean) => {
+    closing.current = true;
+    const restoreFocus = returnFocus && document.activeElement === captionInput.current;
+    setEditing(false);
+    if (restoreFocus) requestAnimationFrame(() => captionButton.current?.focus());
+  };
+
+  const save = async (returnFocus: boolean) => {
+    if (saving || closing.current) return;
     const trimmed = caption.trim();
     if (trimmed === (photo.caption ?? "")) {
-      setEditing(false);
+      finishEdit(returnFocus);
       return;
     }
 
+    setSaveFailed(false);
     setSaving(true);
     try {
       const res = await fetch(`/api/photos/${photo.id}`, {
@@ -294,10 +336,10 @@ function FrameRow({
       });
       if (!res.ok) throw new Error();
       onCaptionSaved(trimmed || null);
-      setEditing(false);
+      finishEdit(returnFocus);
     } catch {
-      toast.error("Couldn't save that caption");
-      setCaption(photo.caption ?? "");
+      setSaveFailed(true);
+      toast.error("Couldn't save that caption. Your draft is still here.");
     } finally {
       setSaving(false);
     }
@@ -306,17 +348,21 @@ function FrameRow({
   return (
     <div
       className={cn(
-        "flex items-center gap-2 rounded-lg border p-2 transition-colors duration-[--dur-fast] sm:gap-3",
+        "flex items-center gap-2 rounded-lg border p-2 transition-colors duration-(--dur-fast) sm:gap-3",
         selected
           ? "border-accent-line bg-accent-soft"
           : "border-line bg-surface-raised hover:border-line-strong",
-        dragging && "shadow-elev-3"
+        dragging && "shadow-elev-3",
+        editing && "max-sm:flex-wrap"
       )}
     >
       <div
         {...dragHandleProps}
         aria-label={`Reorder frame ${index + 1}`}
-        className="shrink-0 cursor-grab p-1 text-text-faint transition-colors hover:text-text-muted active:cursor-grabbing"
+        className={cn(
+          "shrink-0 p-1 text-text-faint transition-colors",
+          dragHandleProps ? "cursor-grab hover:text-text-muted active:cursor-grabbing" : "opacity-30"
+        )}
       >
         <GripVertical className="h-4 w-4" />
       </div>
@@ -330,7 +376,7 @@ function FrameRow({
         aria-label={`Select frame ${index + 1}`}
         onClick={(event) => onToggleSelect(event.shiftKey)}
         className={cn(
-          "flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors",
+          "flex h-6 w-6 shrink-0 items-center justify-center rounded border transition-colors",
           selected
             ? "border-accent bg-accent text-accent-fg"
             : "border-line hover:border-line-strong"
@@ -347,7 +393,7 @@ function FrameRow({
         {index + 1}
       </span>
 
-      <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded bg-surface-inset sm:h-16 sm:w-16">
+      <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded bg-surface-inset sm:h-16 sm:w-16">
         <Image
           src={imageSrc(photo, "thumb")}
           alt=""
@@ -360,35 +406,53 @@ function FrameRow({
         />
       </div>
 
-      <div className="min-w-0 flex-1">
+      <div className={cn("min-w-0 flex-1", editing && "max-sm:order-last max-sm:basis-full")}>
         {editing ? (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <input
+              ref={captionInput}
               autoFocus
               aria-label={`Caption for frame ${index + 1}`}
               value={caption}
+              readOnly={saving}
               maxLength={300}
               onChange={(event) => setCaption(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === "Enter") save();
+                if (event.nativeEvent.isComposing || saving) return;
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  void save(true);
+                }
                 if (event.key === "Escape") {
-                  setCaption(photo.caption ?? "");
-                  setEditing(false);
+                  event.preventDefault();
+                  finishEdit(true);
                 }
               }}
-              onBlur={save}
+              onBlur={() => void save(false)}
               placeholder="Add a caption…"
-              className="h-9 w-full rounded-md border border-line bg-surface-inset px-2.5 text-sm text-text outline-none focus-visible:outline-2 focus-visible:outline-focus"
+              className="h-10 min-w-0 flex-1 rounded-md border border-line bg-surface-inset px-2.5 text-base text-text sm:text-sm"
             />
             {saving && (
-              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-text-faint" />
+              <Loader2 aria-label="Saving caption" className="h-3.5 w-3.5 shrink-0 animate-spin text-text-faint" />
+            )}
+            {saveFailed && (
+              <p className="w-full text-xs text-critical" role="alert">
+                Unsaved caption. Press Enter or leave the field to retry.
+              </p>
             )}
           </div>
         ) : (
           <button
             type="button"
-            onClick={() => setEditing(true)}
-            className="group/caption flex w-full items-center gap-2 rounded py-1.5 text-left"
+            ref={captionButton}
+            aria-label={`Edit caption for frame ${index + 1}${photo.caption ? `, ${photo.caption}` : ""}`}
+            onClick={() => {
+              closing.current = false;
+              setCaption(photo.caption ?? "");
+              setSaveFailed(false);
+              setEditing(true);
+            }}
+            className="group/caption flex min-h-10 w-full items-center gap-2 rounded py-1.5 text-left"
           >
             <span
               className={cn(
@@ -398,7 +462,7 @@ function FrameRow({
             >
               {photo.caption || "Add a caption"}
             </span>
-            <Pencil className="h-3 w-3 shrink-0 text-text-faint opacity-0 transition-opacity group-hover/caption:opacity-100" />
+            <Pencil className="h-3 w-3 shrink-0 text-text-faint transition-opacity sm:opacity-0 group-hover/caption:opacity-100 group-focus-visible/caption:opacity-100" />
           </button>
         )}
       </div>
@@ -407,10 +471,11 @@ function FrameRow({
         <button
           type="button"
           onClick={onDelete}
+          disabled={!onDelete}
           aria-label={`Delete frame ${index + 1}`}
-          className="shrink-0 rounded-md p-2 text-text-faint transition-colors hover:bg-critical-soft hover:text-critical"
+          className="ml-auto shrink-0 rounded-md p-2 text-text-faint transition-colors hover:bg-critical-soft hover:text-critical disabled:opacity-40"
         >
-          <X className="h-4 w-4" />
+          <Trash2 className="h-4 w-4" />
         </button>
       </Tooltip>
     </div>

@@ -15,14 +15,15 @@ export function Toaster() {
   return (
     <SonnerToaster
       position="bottom-right"
-      offset={16}
+      offset={{ bottom: "calc(var(--toast-clearance, 1rem) + env(safe-area-inset-bottom))" }}
+      mobileOffset={{ bottom: "calc(var(--toast-clearance, 1rem) + env(safe-area-inset-bottom))" }}
       gap={8}
       visibleToasts={4}
       toastOptions={{
         unstyled: true,
         classNames: {
           toast:
-            "group flex w-full items-start gap-3 rounded-lg border border-line bg-surface-overlay p-3.5 shadow-elev-3 backdrop-blur-sm",
+            "group flex w-full [overflow-wrap:anywhere] items-start gap-3 rounded-lg border border-line bg-surface-overlay p-3.5 shadow-elev-3 backdrop-blur-sm",
           title: "text-sm font-medium text-text leading-snug",
           description: "text-[13px] text-text-muted leading-snug mt-0.5",
           actionButton:

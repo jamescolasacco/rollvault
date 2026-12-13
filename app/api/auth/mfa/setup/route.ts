@@ -19,6 +19,7 @@ export async function POST() {
       select: {
         id: true,
         email: true,
+        password: true,
         totpEnabled: true,
       },
     });
@@ -37,10 +38,16 @@ export async function POST() {
       secret,
     });
 
-    await prisma.user.update({
-      where: { id: user.id },
+    const result = await prisma.user.updateMany({
+      where: { id: user.id, totpEnabled: false, password: user.password },
       data: { totpPendingSecret: secret },
     });
+    if (!result.count) {
+      return NextResponse.json(
+        { message: "Account settings changed. Refresh the page and try again." },
+        { status: 409 }
+      );
+    }
 
     return NextResponse.json({
       message: "Authenticator setup key generated.",

@@ -35,7 +35,7 @@ export function AuthShell({
       </Link>
 
       <div className="relative z-10 w-full max-w-sm">
-        <div className="rounded-xl border border-line bg-surface-raised/80 p-7 shadow-elev-3 backdrop-blur-sm">
+        <div className="rounded-xl border border-line bg-surface-raised/80 p-5 sm:p-7 shadow-elev-3 backdrop-blur-sm">
           <div className="mb-6 text-center">
             <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
             {subtitle && (
@@ -67,8 +67,8 @@ export function AuthNotice({
       role={tone === "error" ? "alert" : "status"}
       className={
         tone === "error"
-          ? "mb-4 rounded-md border border-critical/25 bg-critical-soft px-3 py-2.5 text-sm text-critical"
-          : "mb-4 rounded-md border border-positive/25 bg-positive-soft px-3 py-2.5 text-sm text-positive"
+          ? "mb-4 [overflow-wrap:anywhere] rounded-md border border-critical/25 bg-critical-soft px-3 py-2.5 text-sm text-critical"
+          : "mb-4 [overflow-wrap:anywhere] rounded-md border border-positive/25 bg-positive-soft px-3 py-2.5 text-sm text-positive"
       }
     >
       {children}

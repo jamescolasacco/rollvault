@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
+import { cache } from "react";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { imageSrc } from "@/lib/images";
+import { imageSrc } from "@/lib/imageUrl";
 import { GalleryHeader } from "@/components/gallery/GalleryHeader";
 import { LockBodyScroll } from "@/components/gallery/LockBodyScroll";
 import { RollStripView } from "@/components/gallery/RollStripView";
@@ -24,7 +25,7 @@ const PHOTO_FIELDS = {
  * Resolved by slug or id, but always scoped to the username in the URL — a
  * roll should not be reachable through another photographer's path.
  */
-async function getRoll(username: string, slug: string) {
+const getRoll = cache(async (username: string, slug: string) => {
   return prisma.roll.findFirst({
     where: {
       OR: [{ slug }, { id: slug }],
@@ -33,6 +34,7 @@ async function getRoll(username: string, slug: string) {
     select: {
       id: true,
       title: true,
+      coverImage: true,
       description: true,
       showOnProfile: true,
       archives: { where: { showOnProfile: false }, select: { id: true }, take: 1 },
@@ -43,14 +45,13 @@ async function getRoll(username: string, slug: string) {
       lens: true,
       iso: true,
       lab: true,
-      user: { select: { username: true } },
       photos: {
         orderBy: [{ orderIndex: "asc" }, { createdAt: "asc" }],
         select: PHOTO_FIELDS,
       },
     },
   });
-}
+});
 
 export async function generateMetadata({
   params,
@@ -65,9 +66,9 @@ export async function generateMetadata({
   const description =
     roll.description ||
     [roll.filmStock, roll.camera].filter(Boolean).join(" · ") ||
-    `${roll.photos.length} frames by @${username} on RollVault.`;
+    `${roll.photos.length} ${roll.photos.length === 1 ? "frame" : "frames"} by @${username} on RollVault.`;
 
-  const cover = roll.photos[0] ? imageSrc(roll.photos[0], "display") : undefined;
+  const cover = roll.coverImage || (roll.photos[0] ? imageSrc(roll.photos[0], "display") : undefined);
 
   return {
     title: `${roll.title} · @${username}`,
@@ -105,19 +106,19 @@ export default async function PublicRollPage({
     // neutral and --grain-opacity goes to 0, so nothing tints the photographs.
     <main
       data-surface="gallery"
-      className="flex h-dvh flex-col overflow-hidden bg-surface text-text"
+      className="flex h-dvh flex-col overflow-x-hidden overflow-y-auto bg-surface text-text"
     >
       <LockBodyScroll />
 
       <GalleryHeader back={{ href: `/u/${username}`, label: `@${username}` }} />
 
-      <div className="shrink-0 px-6 pb-4 pt-6 text-center sm:pt-8">
+      <div className="shrink-0 px-6 pb-4 pt-6 text-center [overflow-wrap:anywhere] sm:pt-8">
         <h1 className="text-2xl font-semibold tracking-tight text-text sm:text-4xl">
           {roll.title}
         </h1>
 
         {roll.description && (
-          <p className="mx-auto mt-3 max-w-2xl font-serif text-base italic text-text-muted sm:text-lg">
+          <p className="mx-auto mt-3 max-w-2xl whitespace-pre-line font-serif text-base italic text-text-muted sm:text-lg">
             {roll.description}
           </p>
         )}
@@ -130,6 +131,7 @@ export default async function PublicRollPage({
               {developed.toLocaleDateString("en-US", {
                 month: "long",
                 year: "numeric",
+                timeZone: "UTC",
               })}
             </time>
           </p>
@@ -146,7 +148,7 @@ export default async function PublicRollPage({
           />
         </div>
       ) : (
-        <RollStripView photos={roll.photos} rollTitle={roll.title} />
+        <RollStripView key={roll.id} photos={roll.photos} rollTitle={roll.title} />
       )}
     </main>
   );

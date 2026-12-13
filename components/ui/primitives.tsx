@@ -16,7 +16,7 @@ export function Card({
       className={cn(
         "rounded-xl border border-line bg-surface-raised shadow-elev-1",
         interactive &&
-          "transition-colors duration-[--dur-base] hover:border-line-strong",
+          "transition-colors duration-(--dur-base) hover:border-line-strong",
         className
       )}
       {...props}
@@ -86,7 +86,7 @@ export function EmptyState({
     <div
       className={cn(
         "flex flex-col items-center justify-center rounded-xl border border-dashed border-line",
-        "bg-surface-raised/30 px-6 py-16 text-center",
+        "bg-surface-raised/30 px-4 py-10 text-center [overflow-wrap:anywhere] sm:px-6 sm:py-16",
         className
       )}
     >

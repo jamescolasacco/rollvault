@@ -12,6 +12,8 @@ export interface VaultRoll extends FilmMetaFields {
   coverImage?: string | null;
   pinOrder?: number | null;
   showOnProfile?: boolean;
+  /** At most one unlisted archive, selected by vault queries. */
+  archives?: { id: string }[];
   photos: { url: string; thumbUrl?: string | null; blurDataUrl?: string | null }[];
   _count: { photos: number };
 }
@@ -34,14 +36,15 @@ export function VaultRollCard({
   const cover =
     roll.coverImage || (roll.photos[0] ? imageSrc(roll.photos[0], "thumb") : null);
   const blur = roll.coverImage ? undefined : roll.photos[0]?.blurDataUrl ?? undefined;
-  const pinned = roll.pinOrder !== null && roll.pinOrder !== undefined;
+  const unlisted = roll.showOnProfile === false || Boolean(roll.archives?.length);
+  const pinned = !unlisted && roll.pinOrder != null;
 
   return (
     <Link
       href={`/vault/rolls/${roll.id}`}
       className={cn(
-        "group relative flex items-center gap-4 overflow-hidden rounded-xl border p-3.5",
-        "transition-colors duration-[--dur-base]",
+        "group relative flex items-center gap-3 overflow-hidden rounded-xl border p-3 sm:gap-4 sm:p-3.5",
+        "transition-colors duration-(--dur-base)",
         // A pinned roll gets a marked border, not a wash of colour — a tinted
         // fill made the card compete with the cover sitting inside it.
         pinned
@@ -49,7 +52,7 @@ export function VaultRollCard({
           : "border-line bg-surface-raised hover:border-line-strong"
       )}
     >
-      <div className="relative aspect-[3/2] w-24 shrink-0 overflow-hidden rounded-lg bg-surface-inset ring-1 ring-line">
+      <div className="relative aspect-[3/2] w-20 shrink-0 sm:w-24 overflow-hidden rounded-lg bg-surface-inset ring-1 ring-line">
         {cover ? (
           <Image
             src={cover}
@@ -57,7 +60,7 @@ export function VaultRollCard({
             fill
             sizes="96px"
             priority={priority}
-            className="object-cover transition-transform duration-[--dur-slower] ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.05]"
+            className="object-cover transition-transform duration-(--dur-slower) ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.05]"
             {...(blur ? { placeholder: "blur" as const, blurDataURL: blur } : {})}
           />
         ) : (
@@ -77,7 +80,7 @@ export function VaultRollCard({
           {pinned && (
             <Pin className="h-3 w-3 shrink-0 fill-pin/25 text-pin" aria-label="Pinned" />
           )}
-          {roll.showOnProfile === false && (
+          {unlisted && (
             <EyeOff
               className="h-3 w-3 shrink-0 text-text-faint"
               aria-label="Hidden from public profile"
@@ -89,7 +92,7 @@ export function VaultRollCard({
           {roll._count.photos} {roll._count.photos === 1 ? "frame" : "frames"}
         </p>
 
-        {roll.filmStock || roll.camera ? (
+        {roll.filmStock || roll.camera || roll.lens || roll.iso || roll.lab ? (
           <FilmMeta roll={roll} className="mt-2" limit={2} />
         ) : roll.description ? (
           <p className="mt-1.5 line-clamp-1 text-sm text-text-subtle">
@@ -116,7 +119,7 @@ export function VaultArchiveCard({ archive }: { archive: VaultArchive }) {
       className={cn(
         "group relative flex min-h-[9.5rem] flex-col justify-between overflow-hidden rounded-xl",
         "border border-line bg-surface-raised p-5",
-        "transition-colors duration-[--dur-base] hover:border-line-strong"
+        "transition-colors duration-(--dur-base) hover:border-line-strong"
       )}
     >
       <div>
@@ -132,7 +135,7 @@ export function VaultArchiveCard({ archive }: { archive: VaultArchive }) {
             />
           )}
         </div>
-        <p className="line-clamp-2 text-sm text-text-subtle">
+        <p className="line-clamp-2 [overflow-wrap:anywhere] text-sm text-text-subtle">
           {archive.description || "No description."}
         </p>
       </div>

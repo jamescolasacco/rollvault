@@ -1,10 +1,8 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
-import { deleteImageFiles } from "@/lib/images";
-
-const MAX_BULK = 200;
+import { deletePhotos } from "@/lib/deletePhotos";
+import { MAX_BULK_DELETE } from "@/lib/uploadLimits";
 
 /**
  * Bulk frame deletion, backing multi-select in the roll editor.
@@ -20,15 +18,15 @@ export async function DELETE(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
     const ids: unknown = body?.ids;
 
     if (!Array.isArray(ids) || ids.length === 0) {
       return NextResponse.json({ error: "No frames selected" }, { status: 400 });
     }
-    if (ids.length > MAX_BULK) {
+    if (ids.length > MAX_BULK_DELETE) {
       return NextResponse.json(
-        { error: `Select at most ${MAX_BULK} frames at a time.` },
+        { error: `Select at most ${MAX_BULK_DELETE} frames at a time.` },
         { status: 400 }
       );
     }
@@ -38,22 +36,15 @@ export async function DELETE(req: Request) {
 
     const uniqueIds = [...new Set(ids as string[])];
 
-    const owned = await prisma.photo.findMany({
-      where: { id: { in: uniqueIds }, roll: { userId: session.user.id } },
-      select: { id: true, url: true },
-    });
-
-    if (owned.length !== uniqueIds.length) {
+    const deleted = await deletePhotos(session.user.id, uniqueIds);
+    if (!deleted) {
       return NextResponse.json(
         { error: "Some frames could not be found." },
         { status: 403 }
       );
     }
 
-    await prisma.photo.deleteMany({ where: { id: { in: uniqueIds } } });
-    await Promise.all(owned.map((photo) => deleteImageFiles(photo.url)));
-
-    return NextResponse.json({ deleted: owned.length });
+    return NextResponse.json({ deleted });
   } catch (error) {
     console.error("Bulk delete error", error);
     return NextResponse.json({ error: "Delete failed" }, { status: 500 });

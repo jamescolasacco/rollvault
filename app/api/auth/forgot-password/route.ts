@@ -13,11 +13,11 @@ import {
 import { sendPasswordResetEmail } from "@/lib/notificationDelivery";
 
 const GENERIC_RESPONSE =
-  "If that account exists, password reset instructions have been sent.";
+  "If that account exists, check your inbox and spam folder for a reset link. Allow a minute before requesting another.";
 
 export async function POST(req: Request) {
   try {
-    const { identifier } = await req.json();
+    const { identifier } = (await req.json().catch(() => null)) ?? {};
     if (!identifier || typeof identifier !== "string") {
       return NextResponse.json({ message: "Identifier is required." }, { status: 400 });
     }

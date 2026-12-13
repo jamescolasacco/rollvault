@@ -9,13 +9,12 @@ import {
     validatePassword,
     validateUsername,
 } from "@/lib/account";
-import { issueEmailVerificationCode, VerificationCooldownError } from "@/lib/accountSecurity";
-import { sendEmailVerificationCode } from "@/lib/notificationDelivery";
+import { requestEmailVerification } from "@/lib/accountSecurity";
 import { pruneExpiredUnverifiedAccounts } from "@/lib/accountLifecycle";
 
 export async function POST(req: Request) {
     try {
-        const { email, password, username } = await req.json();
+        const { email, password, username } = (await req.json().catch(() => null)) ?? {};
 
         await pruneExpiredUnverifiedAccounts();
 
@@ -64,18 +63,13 @@ export async function POST(req: Request) {
             },
         });
 
-        const emailVerification = await issueEmailVerificationCode(user.id);
-
-        const deliveryWarnings: string[] = [];
-        await sendEmailVerificationCode({
-            toEmail: user.email,
-            code: emailVerification.code,
-        }).catch((error) => {
-            console.error("Email verification send failed:", error);
-            deliveryWarnings.push("We could not send the email verification code.");
-        });
+        const verification = await requestEmailVerification(user);
+        const deliveryWarnings = verification.status === "unavailable"
+            ? ["We could not send the email verification code."]
+            : [];
 
         const responsePayload: Record<string, unknown> = {
+            retryAfterSeconds: verification.retryAfterSeconds,
             message: deliveryWarnings.length
                 ? "Account created. Sign in to request another verification code."
                 : "Account created. Verify your email within 24 hours to open your vault.",
@@ -95,10 +89,6 @@ export async function POST(req: Request) {
             { status: 201 }
         );
     } catch (error) {
-        if (error instanceof VerificationCooldownError) {
-            return NextResponse.json({ message: error.message }, { status: 429 });
-        }
-
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
             return NextResponse.json(
                 { message: "Account already exists with that email or username." },

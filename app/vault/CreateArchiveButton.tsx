@@ -6,6 +6,7 @@ import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, Input, Textarea } from "@/components/ui/Field";
+import { SwitchField } from "@/components/ui/Switch";
 import { toast } from "@/components/ui/Toast";
 
 export function CreateArchiveButton({
@@ -14,20 +15,24 @@ export function CreateArchiveButton({
   variant?: "primary" | "secondary";
 }) {
   const router = useRouter();
+  const formId = React.useId();
   const [open, setOpen] = React.useState(false);
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");
+  const [showOnProfile, setShowOnProfile] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
   const reset = () => {
     setTitle("");
     setDescription("");
+    setShowOnProfile(true);
     setError(null);
   };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (busy) return;
     if (!title.trim()) {
       setError("Give the archive a name.");
       return;
@@ -40,7 +45,7 @@ export function CreateArchiveButton({
       const res = await fetch("/api/archives", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: title.trim(), description }),
+        body: JSON.stringify({ title: title.trim(), description, showOnProfile }),
       });
 
       if (!res.ok) {
@@ -87,24 +92,31 @@ export function CreateArchiveButton({
             <Button
               variant="secondary"
               disabled={busy}
-              onClick={() => setOpen(false)}
+              onClick={() => {
+                setOpen(false);
+                reset();
+              }}
             >
               Cancel
             </Button>
-            <Button variant="primary" loading={busy} onClick={submit}>
+            <Button variant="primary" loading={busy} form={formId} type="submit">
               Create archive
             </Button>
           </>
         }
       >
-        <form onSubmit={submit} className="space-y-4">
+        <form id={formId} onSubmit={submit} className="space-y-4">
           <Field label="Name" error={error}>
             {(props) => (
               <Input
                 {...props}
-                autoFocus
+                data-initial-focus
+                disabled={busy}
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  setError(null);
+                }}
                 placeholder="Travel 2026"
                 maxLength={80}
               />
@@ -116,6 +128,7 @@ export function CreateArchiveButton({
               <Textarea
                 {...props}
                 rows={3}
+                disabled={busy}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Everything shot away from home this year."
@@ -124,10 +137,13 @@ export function CreateArchiveButton({
             )}
           </Field>
 
-          {/* Lets Enter submit without a visible duplicate button. */}
-          <button type="submit" className="sr-only" tabIndex={-1}>
-            Create archive
-          </button>
+          <SwitchField
+            checked={showOnProfile}
+            onCheckedChange={setShowOnProfile}
+            disabled={busy}
+            label="Show on public profile"
+            description="Turn this off to hide the archive and its rolls from your profile. Direct links still work."
+          />
         </form>
       </Dialog>
     </>

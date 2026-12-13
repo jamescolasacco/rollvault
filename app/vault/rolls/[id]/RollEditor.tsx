@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft, Loader2, Pin, Settings2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, ExternalLink, Loader2, Pin, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { toast } from "@/components/ui/Toast";
@@ -41,17 +42,21 @@ export function RollEditor({
   uploadLockMessage: string | null;
   isPinned: boolean;
 }) {
+  const router = useRouter();
   const [roll, setRoll] = React.useState(initialRoll);
   const [photos, setPhotos] = React.useState(initialPhotos);
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [pinned, setPinned] = React.useState(initialPinned);
   const [pinning, setPinning] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
+  const listed = roll.showOnProfile && !archives.some(
+    (archive) => !archive.showOnProfile && roll.archiveIds.includes(archive.id)
+  );
 
   const togglePin = async () => {
-    if (!roll.showOnProfile && !pinned) {
+    if (!listed && !pinned) {
       toast.error("This roll is unlisted", {
-        description: "Make it visible on your profile before pinning it.",
+        description: "Check the profile and archive settings in Details before pinning.",
       });
       return;
     }
@@ -73,6 +78,7 @@ export function RollEditor({
       }
 
       setPinned(next);
+      router.refresh();
       toast.success(next ? "Pinned to your profile" : "Unpinned");
     } catch (err) {
       toast.error(
@@ -99,16 +105,16 @@ export function RollEditor({
         </Link>
 
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0">
+          <div className="min-w-0 [overflow-wrap:anywhere]">
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
                 {roll.title}
               </h1>
-              {!roll.showOnProfile && <Badge>Unlisted</Badge>}
+              {!listed && <Badge>Unlisted</Badge>}
             </div>
 
             {roll.description && (
-              <p className="mt-2 max-w-2xl text-pretty text-sm text-text-muted">
+              <p className="mt-2 max-w-2xl whitespace-pre-line text-pretty text-sm text-text-muted">
                 {roll.description}
               </p>
             )}
@@ -116,7 +122,7 @@ export function RollEditor({
             <FilmMeta roll={roll} className="mt-3" />
           </div>
 
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 flex-wrap items-center gap-1">
             <Tooltip content={pinned ? "Unpin from profile" : "Pin to profile"}>
               <button
                 type="button"
@@ -125,7 +131,7 @@ export function RollEditor({
                 aria-pressed={pinned}
                 aria-label={pinned ? "Unpin from profile" : "Pin to profile"}
                 className={cn(
-                  "rounded-md p-2 transition-colors disabled:opacity-50",
+                  "rounded-md p-2.5 transition-colors disabled:opacity-50",
                   pinned
                     ? "bg-pin-soft text-pin hover:bg-pin/20"
                     : "text-text-faint hover:bg-surface-hover hover:text-text"
@@ -141,9 +147,21 @@ export function RollEditor({
 
             <ShareButton url={publicPath} iconOnly label="Share roll" />
 
+            <Link
+              href={publicPath}
+              target="_blank"
+              rel="noopener"
+              aria-label="View roll in a new tab"
+              className="inline-flex h-9 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium text-text-muted hover:bg-surface-hover hover:text-text"
+            >
+              View roll
+              <ExternalLink className="h-3.5 w-3.5" />
+            </Link>
+
             <Button
               variant="secondary"
               size="sm"
+              disabled={pinning}
               onClick={() => setSettingsOpen(true)}
             >
               <Settings2 className="h-3.5 w-3.5" />
@@ -168,11 +186,10 @@ export function RollEditor({
             // Frames arrive in completion order; slot each one into place by
             // the position the server stored it at.
             onUploaded={(photo) =>
-              setPhotos((current) =>
-                [...current, photo as EditorPhoto].sort(
-                  (a, b) => a.orderIndex - b.orderIndex
-                )
-              )
+              setPhotos((current) => {
+                if (current.some((frame) => frame.id === photo.id)) return current;
+                return [...current, photo].sort((a, b) => a.orderIndex - b.orderIndex);
+              })
             }
           />
         </div>
@@ -180,7 +197,7 @@ export function RollEditor({
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold tracking-tight">Frames</h2>
-            <span className="label-mono">
+            <span className="label-mono" role="status">
               {frameCount} {frameCount === 1 ? "frame" : "frames"}
             </span>
           </div>
@@ -188,19 +205,34 @@ export function RollEditor({
           <FrameList
             photos={photos}
             onChange={setPhotos}
+            onDeleted={(deleted) => {
+              // Older rolls can use a frame itself as the custom cover.
+              if (roll.coverImage && deleted.some((photo) =>
+                [photo.url, photo.thumbUrl, photo.displayUrl].includes(roll.coverImage)
+              )) {
+                setRoll((current) => ({ ...current, coverImage: null }));
+              }
+            }}
             reorderLocked={uploading}
           />
         </div>
       </div>
 
-      {settingsOpen && <RollSettingsDialog
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
-        roll={roll}
-        archives={archives}
-        fallbackCover={photos[0]?.thumbUrl ?? photos[0]?.url ?? null}
-        onSaved={setRoll}
-      />}
+      {settingsOpen && (
+        <RollSettingsDialog
+          open={settingsOpen}
+          onOpenChange={setSettingsOpen}
+          roll={roll}
+          archives={archives}
+          uploading={uploading}
+          fallbackCover={photos[0]?.thumbUrl ?? photos[0]?.url ?? null}
+          onCoverChange={(coverImage) => setRoll((current) => ({ ...current, coverImage }))}
+          onSaved={(updated, isPinned) => {
+            setRoll(updated);
+            setPinned(isPinned);
+          }}
+        />
+      )}
     </div>
   );
 }

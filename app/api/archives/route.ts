@@ -31,7 +31,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (
+      !body || typeof body !== "object" || Array.isArray(body) ||
+      (body.description != null && typeof body.description !== "string") ||
+      (body.showOnProfile !== undefined && typeof body.showOnProfile !== "boolean")
+    ) {
+      return NextResponse.json({ error: "Invalid archive details." }, { status: 400 });
+    }
     const title = typeof body.title === "string" ? body.title.trim() : "";
     const description =
       typeof body.description === "string" ? body.description.trim() : "";
@@ -47,9 +54,10 @@ export async function POST(req: Request) {
       data: {
         title: title.slice(0, 80),
         description: description.slice(0, 300) || null,
+        showOnProfile: body.showOnProfile ?? true,
         userId: session.user.id,
       },
-      select: { id: true, title: true, description: true },
+      select: { id: true, title: true, description: true, showOnProfile: true },
     });
 
     // Wrapped rather than returned bare so the shape matches every other

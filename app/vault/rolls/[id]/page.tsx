@@ -1,11 +1,8 @@
-import { getServerSession } from "next-auth";
-import { notFound, redirect } from "next/navigation";
-import { authOptions } from "@/lib/auth";
+import { notFound } from "next/navigation";
+import { requireVaultSession } from "@/lib/vaultSession";
 import { prisma } from "@/lib/prisma";
 import { buildUploadVerificationMessage } from "@/lib/uploadVerification";
 import { RollEditor } from "./RollEditor";
-
-const APP_URL = process.env.APP_BASE_URL || "http://localhost:3012";
 
 export async function generateMetadata({
   params,
@@ -13,8 +10,9 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const session = await requireVaultSession();
   const roll = await prisma.roll.findUnique({
-    where: { id },
+    where: { id, userId: session.user.id },
     select: { title: true },
   });
   return { title: roll?.title ?? "Roll" };
@@ -26,11 +24,10 @@ export default async function RollEditorPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.id) redirect("/login");
+  const session = await requireVaultSession();
 
   const roll = await prisma.roll.findUnique({
-    where: { id },
+    where: { id, userId: session.user.id },
     select: {
       id: true,
       slug: true,
@@ -45,11 +42,10 @@ export default async function RollEditorPage({
       lens: true,
       iso: true,
       lab: true,
-      userId: true,
       user: { select: { username: true, emailVerified: true } },
       archives: { select: { id: true } },
       photos: {
-        orderBy: { orderIndex: "asc" },
+        orderBy: [{ orderIndex: "asc" }, { createdAt: "asc" }],
         select: {
           id: true,
           url: true,
@@ -65,7 +61,7 @@ export default async function RollEditorPage({
     },
   });
 
-  if (!roll || roll.userId !== session.user.id) notFound();
+  if (!roll) notFound();
 
   const archives = await prisma.archive.findMany({
     where: { userId: session.user.id },
@@ -75,6 +71,7 @@ export default async function RollEditorPage({
 
   return (
     <RollEditor
+      key={roll.id}
       initialRoll={{
         id: roll.id,
         title: roll.title,
@@ -94,7 +91,7 @@ export default async function RollEditorPage({
       }}
       initialPhotos={roll.photos}
       archives={archives}
-      publicPath={`${APP_URL}/u/${roll.user.username}/${roll.slug || roll.id}`}
+      publicPath={`/u/${roll.user.username}/${roll.slug || roll.id}`}
       uploadLockMessage={buildUploadVerificationMessage({
         emailVerified: roll.user.emailVerified,
       })}

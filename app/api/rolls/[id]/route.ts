@@ -2,15 +2,9 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { deleteImageFiles } from "@/lib/images";
-
-/** Trim to null so an emptied field clears rather than storing "". */
-function text(value: unknown, max = 200): string | null | undefined {
-  if (value === undefined) return undefined;
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim().slice(0, max);
-  return trimmed || null;
-}
+import { deleteUnusedImages } from "@/lib/deletePhotos";
+import { parseRollDetails } from "@/lib/rollDetails";
+import { normalizePins } from "@/lib/rollPins";
 
 export async function PATCH(
   req: Request,
@@ -22,76 +16,64 @@ export async function PATCH(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const userId = session.user.id;
     const { id } = await params;
-    const roll = await prisma.roll.findUnique({
-      where: { id },
-      select: { userId: true },
-    });
-
-    if (!roll || roll.userId !== session.user.id) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    const body = await req.json().catch(() => null);
+    const patch = parseRollDetails(body);
+    if ("error" in patch) {
+      return NextResponse.json({ error: patch.error }, { status: 400 });
+    }
+    const { data, archiveIds } = patch;
+    const { previousArchiveIds, previousShowOnProfile } = body;
+    if (
+      (previousArchiveIds !== undefined && !Array.isArray(previousArchiveIds)) ||
+      (previousShowOnProfile !== undefined && typeof previousShowOnProfile !== "boolean")
+    ) {
+      return NextResponse.json({ error: "Invalid previous settings." }, { status: 400 });
     }
 
-    const body = await req.json();
-    const title = text(body.title, 120);
-
-    if (title !== undefined && !title) {
-      return NextResponse.json(
-        { error: "A roll needs a title." },
-        { status: 400 }
-      );
-    }
-
-    // ISO is stored as an integer so it can be sorted and filtered on later.
-    let iso: number | null | undefined;
-    if (body.iso !== undefined) {
-      const parsed = Number.parseInt(String(body.iso), 10);
-      iso = Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, 100000) : null;
-    }
-
-    const archiveIds: string[] | undefined = Array.isArray(body.archiveIds)
-      ? body.archiveIds.filter((v: unknown): v is string => typeof v === "string")
-      : undefined;
-
-    // Only connect archives the requester actually owns.
-    if (archiveIds?.length) {
-      const ownedCount = await prisma.archive.count({
-        where: { id: { in: archiveIds }, userId: session.user.id },
+    return await prisma.$transaction(async (tx) => {
+      const roll = await tx.roll.findUnique({
+        where: { id, userId },
+        select: { showOnProfile: true, archives: { select: { id: true } } },
       });
-      if (ownedCount !== archiveIds.length) {
+      if (!roll) {
+        return NextResponse.json({ error: "Not found" }, { status: 404 });
+      }
+
+      // An older details dialog must never silently undo an unlisting or
+      // disconnect an archive added in another tab.
+      if (
+        (previousShowOnProfile !== undefined && previousShowOnProfile !== roll.showOnProfile) ||
+        (previousArchiveIds && (previousArchiveIds.length !== roll.archives.length ||
+          roll.archives.some((archive) => !previousArchiveIds.includes(archive.id))))
+      ) {
         return NextResponse.json(
-          { error: "Unknown archive." },
-          { status: 403 }
+          { error: "The visibility or archives changed elsewhere. Refresh this roll and try again." },
+          { status: 409 }
         );
       }
-    }
 
-    const updated = await prisma.roll.update({
-      where: { id },
-      data: {
-        ...(title !== undefined && { title }),
-        ...(body.description !== undefined && {
-          description: text(body.description, 600),
-        }),
-        ...(body.showOnProfile !== undefined && {
-          showOnProfile: Boolean(body.showOnProfile),
-        }),
-        ...(body.dateDeveloped !== undefined && {
-          dateDeveloped: body.dateDeveloped ? new Date(body.dateDeveloped) : null,
-        }),
-        ...(body.filmStock !== undefined && { filmStock: text(body.filmStock, 80) }),
-        ...(body.camera !== undefined && { camera: text(body.camera, 80) }),
-        ...(body.lens !== undefined && { lens: text(body.lens, 80) }),
-        ...(body.lab !== undefined && { lab: text(body.lab, 80) }),
-        ...(iso !== undefined && { iso }),
-        ...(archiveIds !== undefined && {
-          archives: { set: archiveIds.map((archiveId) => ({ id: archiveId })) },
-        }),
-      },
-      include: { archives: { select: { id: true, title: true, showOnProfile: true } } },
+      if (archiveIds) {
+        const ownedCount = await tx.archive.count({ where: { id: { in: archiveIds }, userId } });
+        if (ownedCount !== archiveIds.length) {
+          return NextResponse.json({ error: "Unknown archive." }, { status: 403 });
+        }
+        data.archives = { set: archiveIds.map((archiveId) => ({ id: archiveId })) };
+      }
+
+      const updated = await tx.roll.update({
+        where: { id },
+        data,
+        include: { archives: { select: { id: true, title: true, showOnProfile: true } } },
+      });
+
+      if (updated.pinOrder !== null) {
+        const pins = await normalizePins(tx, userId);
+        updated.pinOrder = pins.find((pin) => pin.id === id)?.pinOrder ?? null;
+      }
+      return NextResponse.json(updated);
     });
-
-    return NextResponse.json(updated);
   } catch (error) {
     console.error("Roll update error", error);
     return NextResponse.json({ error: "Update failed" }, { status: 500 });
@@ -108,29 +90,30 @@ export async function DELETE(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const userId = session.user.id;
     const { id } = await params;
-    const roll = await prisma.roll.findUnique({
-      where: { id },
-      select: {
-        userId: true,
-        coverImage: true,
-        photos: { select: { url: true } },
-      },
+    // Collect the files in the same transaction as the cascade. A concurrent
+    // upload either belongs to this snapshot or fails and cleans itself up.
+    const roll = await prisma.$transaction(async (tx) => {
+      const current = await tx.roll.findUnique({
+        where: { id, userId },
+        select: {
+          pinOrder: true,
+          coverImage: true,
+          photos: { select: { url: true } },
+        },
+      });
+      if (!current) return null;
+      await tx.roll.delete({ where: { id } });
+      if (current.pinOrder !== null) await normalizePins(tx, userId);
+      return current;
     });
 
-    if (!roll || roll.userId !== session.user.id) {
+    if (!roll) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
-    await prisma.roll.delete({ where: { id } });
-
-    // Sweep every derivative, plus the custom cover — the previous version
-    // unlinked only photo.url, so display/thumb files and covers were left
-    // behind on every roll deletion.
-    await Promise.all([
-      ...roll.photos.map((photo) => deleteImageFiles(photo.url)),
-      deleteImageFiles(roll.coverImage),
-    ]);
+    await deleteUnusedImages([...roll.photos.map((photo) => photo.url), roll.coverImage]);
 
     return new NextResponse(null, { status: 204 });
   } catch (error) {

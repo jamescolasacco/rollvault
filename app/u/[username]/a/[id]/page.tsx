@@ -1,43 +1,18 @@
+import { ROLL_CARD_SELECT } from "@/lib/rollCardSelect";
+import { PUBLIC_ROLL_FILTER } from "@/lib/rollPins";
+import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { GalleryHeader } from "@/components/gallery/GalleryHeader";
-import { RollCard, type RollCardData } from "@/components/gallery/RollCard";
+import { RollCard } from "@/components/gallery/RollCard";
 import { Reveal } from "@/components/ui/Reveal";
 import { EmptyState } from "@/components/ui/primitives";
 import { FolderHeart } from "lucide-react";
 
-/**
- * Public archive.
- *
- * This route did not exist. The archive Share control in the vault has always
- * pointed at /u/<username>/<archiveId>, which fell through to the roll route
- * and rendered "Roll not found" — so every shared archive link was broken.
- *
- * Archives with showOnProfile=false are reachable here by direct link but are
- * not listed on the profile, matching the contract the editor states.
- */
-
-const ROLL_CARD_SELECT = {
-  id: true,
-  slug: true,
-  title: true,
-  description: true,
-  coverImage: true,
-  filmStock: true,
-  camera: true,
-  lens: true,
-  iso: true,
-  lab: true,
-  _count: { select: { photos: true } },
-  photos: {
-    take: 1,
-    orderBy: { orderIndex: "asc" as const },
-    select: { url: true, thumbUrl: true, blurDataUrl: true },
-  },
-} as const;
-
-async function getArchive(username: string, id: string) {
+// Direct links to an unlisted archive still work. A listed archive must
+// never surface a roll hidden by another archive.
+const getArchive = cache(async (username: string, id: string) => {
   return prisma.archive.findFirst({
     where: { id, user: { username } },
     select: {
@@ -47,13 +22,20 @@ async function getArchive(username: string, id: string) {
       showOnProfile: true,
       user: { select: { username: true } },
       rolls: {
-        where: { showOnProfile: true },
+        where: {
+          user: { username },
+          showOnProfile: true,
+          OR: [
+            PUBLIC_ROLL_FILTER,
+            { archives: { some: { id, showOnProfile: false } } },
+          ],
+        },
         orderBy: { createdAt: "desc" },
         select: ROLL_CARD_SELECT,
       },
     },
   });
-}
+});
 
 export async function generateMetadata({
   params,
@@ -67,7 +49,7 @@ export async function generateMetadata({
 
   const description =
     archive.description ||
-    `${archive.rolls.length} rolls by @${username} on RollVault.`;
+    `${archive.rolls.length} ${archive.rolls.length === 1 ? "roll" : "rolls"} by @${username} on RollVault.`;
 
   return {
     title: `${archive.title} · @${username}`,
@@ -98,7 +80,7 @@ export default async function PublicArchivePage({
       <GalleryHeader back={{ href: `/u/${username}`, label: `@${username}` }} />
 
       <main className="mx-auto w-full max-w-2xl px-4 pb-24 pt-12 sm:px-6 sm:pt-16">
-        <Reveal className="border-b border-line pb-8 text-center">
+        <Reveal className="border-b border-line pb-8 text-center [overflow-wrap:anywhere]">
           <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-surface-raised ring-1 ring-line">
             <FolderHeart className="h-5 w-5 text-text-muted" />
           </div>
@@ -106,13 +88,13 @@ export default async function PublicArchivePage({
             {archive.title}
           </h1>
           {archive.description && (
-            <p className="mx-auto mt-3 max-w-md text-pretty text-[15px] leading-relaxed text-text-muted">
+            <p className="mx-auto mt-3 max-w-md whitespace-pre-line text-pretty text-[15px] leading-relaxed text-text-muted">
               {archive.description}
             </p>
           )}
           <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.16em] text-text-faint sm:text-[11px]">
             {archive.rolls.length} {archive.rolls.length === 1 ? "roll" : "rolls"}
-            {frameCount > 0 && ` · ${frameCount} frames`}
+            {frameCount > 0 && ` · ${frameCount} ${frameCount === 1 ? "frame" : "frames"}`}
           </p>
         </Reveal>
 
@@ -129,7 +111,7 @@ export default async function PublicArchivePage({
             archive.rolls.map((roll, i) => (
               <Reveal key={roll.id} index={i} delay={0.06}>
                 <RollCard
-                  roll={roll as RollCardData}
+                  roll={roll}
                   username={username}
                   priority={i === 0}
                 />

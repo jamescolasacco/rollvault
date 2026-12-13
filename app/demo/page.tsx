@@ -20,11 +20,11 @@ export default function DemoPage() {
   return (
     <main
       data-surface="gallery"
-      className="flex h-dvh flex-col overflow-hidden bg-surface text-text"
+      className="flex h-dvh flex-col overflow-x-hidden overflow-y-auto bg-surface text-text"
     >
       <LockBodyScroll />
 
-      <GalleryHeader back={{ href: "/", label: "RollVault" }} />
+      <GalleryHeader back={{ href: "/", label: "Home" }} />
 
       {/* Kept deliberately compact: every line here is height taken away from
           the photographs, which are the thing being demonstrated. */}
@@ -38,7 +38,7 @@ export default function DemoPage() {
         <div className="mt-3 flex flex-col items-center gap-1.5">
           <FilmMeta roll={DEMO_ROLL} className="justify-center" />
           <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-text-faint">
-            Demo · {DEMO_FRAMES.length} frames · click one to open it full screen
+            Demo · Open a frame to view it full screen
           </p>
         </div>
       </div>

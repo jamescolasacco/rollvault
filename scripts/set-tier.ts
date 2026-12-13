@@ -24,7 +24,8 @@ async function setTier() {
 
     try {
         const user = await prisma.user.findUnique({
-            where: { username }
+            where: { username },
+            select: { id: true }
         });
 
         if (!user) {
@@ -33,7 +34,7 @@ async function setTier() {
         }
 
         const updated = await prisma.user.update({
-            where: { username },
+            where: { id: user.id, username },
             data: { tier: newTier },
             select: { username: true, tier: true }
         });
@@ -41,6 +42,7 @@ async function setTier() {
         console.log(`✅ Success! @${updated.username} is now on the ${updated.tier} plan.`);
 
     } catch (error) {
+        process.exitCode = 1;
         console.error("❌ Database error:", error);
     } finally {
         await prisma.$disconnect();

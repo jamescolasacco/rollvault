@@ -1,14 +1,13 @@
-import { getServerSession } from "next-auth";
-import { notFound, redirect } from "next/navigation";
-import { authOptions } from "@/lib/auth";
+import { notFound } from "next/navigation";
+import { requireVaultSession } from "@/lib/vaultSession";
 import { prisma } from "@/lib/prisma";
 import { Film } from "lucide-react";
 import { Reveal } from "@/components/ui/Reveal";
 import { EmptyState } from "@/components/ui/primitives";
 import { VaultRollCard } from "@/components/vault/VaultCards";
 import { ArchiveEditor } from "./ArchiveEditor";
-
-const APP_URL = process.env.APP_BASE_URL || "http://localhost:3012";
+import { ButtonLink } from "@/components/ui/Button";
+import { ManageRolls } from "./ManageRolls";
 
 export async function generateMetadata({
   params,
@@ -16,8 +15,9 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const session = await requireVaultSession();
   const archive = await prisma.archive.findUnique({
-    where: { id },
+    where: { id, userId: session.user.id },
     select: { title: true },
   });
   return { title: archive?.title ?? "Archive" };
@@ -29,19 +29,19 @@ export default async function ArchiveDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.id) redirect("/login");
+  const session = await requireVaultSession();
+  const userId = session.user.id;
 
   const archive = await prisma.archive.findUnique({
-    where: { id },
+    where: { id, userId },
     select: {
       id: true,
       title: true,
       description: true,
       showOnProfile: true,
-      userId: true,
       user: { select: { username: true } },
       rolls: {
+        where: { userId },
         orderBy: { createdAt: "desc" },
         select: {
           id: true,
@@ -50,6 +50,7 @@ export default async function ArchiveDetailPage({
           coverImage: true,
           pinOrder: true,
           showOnProfile: true,
+          archives: { where: { showOnProfile: false }, select: { id: true }, take: 1 },
           filmStock: true,
           camera: true,
           lens: true,
@@ -58,7 +59,7 @@ export default async function ArchiveDetailPage({
           _count: { select: { photos: true } },
           photos: {
             take: 1,
-            orderBy: { orderIndex: "asc" },
+            orderBy: [{ orderIndex: "asc" }, { createdAt: "asc" }],
             select: { url: true, thumbUrl: true, blurDataUrl: true },
           },
         },
@@ -66,7 +67,31 @@ export default async function ArchiveDetailPage({
     },
   });
 
-  if (!archive || archive.userId !== session.user.id) notFound();
+  if (!archive) notFound();
+
+  const choices = await prisma.roll.findMany({
+    where: { userId },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      title: true,
+      filmStock: true,
+      showOnProfile: true,
+      archives: { where: { showOnProfile: false }, select: { id: true }, take: 1 },
+      _count: { select: { photos: true } },
+    },
+  });
+  const manageRolls = choices.length > 0 ? (
+    <ManageRolls
+      archiveId={id}
+      listed={archive.showOnProfile}
+      rolls={choices.map(({ archives, showOnProfile, ...roll }) => ({
+        ...roll,
+        shared: showOnProfile && (!archive.showOnProfile || !archives.length),
+      }))}
+      includedIds={archive.rolls.map((roll) => roll.id)}
+    />
+  ) : null;
 
   const frameCount = archive.rolls.reduce(
     (total, roll) => total + roll._count.photos,
@@ -76,15 +101,17 @@ export default async function ArchiveDetailPage({
   return (
     <div className="space-y-8">
       <ArchiveEditor
+        key={archive.id}
         initialArchive={{
           id: archive.id,
           title: archive.title,
           description: archive.description,
           showOnProfile: archive.showOnProfile,
         }}
-        publicPath={`${APP_URL}/u/${archive.user.username}/a/${archive.id}`}
+        publicPath={`/u/${archive.user.username}/a/${archive.id}`}
         rollCount={archive.rolls.length}
         frameCount={frameCount}
+        manageRolls={archive.rolls.length > 0 ? manageRolls : null}
       />
 
       {archive.rolls.length === 0 ? (
@@ -92,7 +119,8 @@ export default async function ArchiveDetailPage({
           <EmptyState
             icon={Film}
             title="Archive is empty"
-            description="Open any roll, choose Details, and add it to this archive."
+            description={manageRolls ? "Choose rolls from your vault to start this collection." : "Create your first roll, then add it to this archive."}
+            action={manageRolls ?? <ButtonLink href="/vault/rolls/new" variant="primary">New roll</ButtonLink>}
           />
         </Reveal>
       ) : (

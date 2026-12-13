@@ -3,11 +3,12 @@
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 export async function createRoll(formData: FormData) {
     const session = await getServerSession(authOptions);
-    if (!session?.user?.id) throw new Error("Unauthorized");
+    if (!session?.user?.id) redirect("/login");
 
     const rawTitle = formData.get("title");
     const rawDescription = formData.get("description");
@@ -25,9 +26,11 @@ export async function createRoll(formData: FormData) {
             title,
             slug,
             description,
+            showOnProfile: formData.get("showOnProfile") !== "false",
             userId: session.user.id,
         },
     });
 
+    revalidatePath("/vault", "layout");
     redirect(`/vault/rolls/${roll.id}`);
 }

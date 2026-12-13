@@ -1,12 +1,11 @@
 const APP_NAME = process.env.APP_NAME || "RollVault";
-const IS_PRODUCTION = process.env.NODE_ENV === "production";
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY;
 const EMAIL_FROM = process.env.EMAIL_FROM;
 const EMAIL_REPLY_TO = process.env.EMAIL_REPLY_TO;
 
 class DeliveryError extends Error {
-  constructor(message: string) {
+  constructor(message: string, readonly retryable = false) {
     super(message);
     this.name = "DeliveryError";
   }
@@ -22,6 +21,7 @@ async function withRetry<T>(task: () => Promise<T>, attempts = 3): Promise<T> {
     try {
       return await task();
     } catch (error) {
+      if (error instanceof DeliveryError && !error.retryable) throw error;
       lastError = error;
       if (i < attempts - 1) {
         await sleep(150 * (i + 1));
@@ -29,14 +29,6 @@ async function withRetry<T>(task: () => Promise<T>, attempts = 3): Promise<T> {
     }
   }
   throw lastError;
-}
-
-function ensureEmailConfigured() {
-  if (RESEND_API_KEY && EMAIL_FROM) return true;
-  if (IS_PRODUCTION) {
-    throw new DeliveryError("Email provider is not configured.");
-  }
-  return false;
 }
 
 async function sendEmail({
@@ -50,20 +42,20 @@ async function sendEmail({
   text: string;
   html: string;
 }) {
-  const configured = ensureEmailConfigured();
-  if (!configured) {
-    console.warn(
-      "Email provider not configured. Skipping email delivery in non-production mode."
-    );
-    return;
+  if (!RESEND_API_KEY || !EMAIL_FROM) {
+    throw new DeliveryError("Email provider is not configured.");
   }
 
+  // A timeout can occur after acceptance. Reuse one key across delivery retries.
+  const idempotencyKey = crypto.randomUUID();
   await withRetry(async () => {
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
+      signal: AbortSignal.timeout(6000),
       headers: {
         Authorization: `Bearer ${RESEND_API_KEY}`,
         "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
       },
       body: JSON.stringify({
         from: EMAIL_FROM,
@@ -76,8 +68,10 @@ async function sendEmail({
     });
 
     if (!response.ok) {
-      const body = await response.text();
-      throw new DeliveryError(`Resend API error: ${response.status} ${body}`);
+      throw new DeliveryError(
+        `Resend API error: ${response.status}`,
+        response.status === 429 || response.status >= 500
+      );
     }
   });
 }

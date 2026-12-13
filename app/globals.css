@@ -1,4 +1,8 @@
-@import "tailwindcss";
+@import "tailwindcss" source(none);
+
+@source "./";
+@source "../components";
+@source "../lib";
 
 /* ==========================================================================
    RollVault design tokens
@@ -100,7 +104,7 @@
   --positive-soft: #22c55e1f;
   --caution: var(--caution-500);
   --caution-soft: #f59e0b1f;
-  --critical: var(--critical-500);
+  --critical: var(--critical-400);
   --critical-soft: #ef44441f;
 
   /* Grain — the darkroom texture. Zero on gallery surfaces. */
@@ -241,12 +245,19 @@
    Base
    ========================================================================== */
 
-* {
-  border-color: var(--line);
+@layer base {
+  * {
+    border-color: var(--line);
+  }
+
+  button:enabled, [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
 }
 
 html {
   -webkit-tap-highlight-color: transparent;
+  color-scheme: dark;
 }
 
 body {
@@ -262,6 +273,7 @@ body {
   background: var(--accent-soft);
   color: var(--text);
 }
+
 
 /* One focus treatment for the whole app. The previous Button set
    `focus-visible:ring-2` with no ring colour, so keyboard focus was
@@ -291,7 +303,7 @@ body {
    container nested inside that tree. :has() lets the body react to what the
    page below it declared, which keeps grain off every photo surface without
    duplicating the element into each workshop layout. */
-body:has([data-surface="gallery"]) .film-grain {
+body:has([data-surface="gallery"], #portfolio) .film-grain {
   opacity: 0;
 }
 
@@ -376,6 +388,31 @@ body:has([data-surface="gallery"]) .film-grain {
   background-repeat: repeat-x;
   background-size: 19px 100%;
   background-position: center;
+}
+
+/* Avoid hiding content behind a sticky header or the mobile tab bar. */
+html:has(#vault-content) {
+  scroll-padding-top: 5rem;
+  scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  --toast-clearance: 4.75rem;
+}
+
+@media (min-width: 40rem) {
+  html:has(#vault-content) {
+    scroll-padding-bottom: 1rem;
+    --toast-clearance: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-reveal] {
+    animation: rv-reveal var(--dur-slow) var(--ease-out) backwards;
+  }
+}
+
+@keyframes rv-reveal {
+  from { opacity: 0.1; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
 }
 
 /* Skeletons */

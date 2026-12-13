@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { readFile, stat } from "fs/promises";
-import { join, normalize, sep } from "path";
+import { readFile, realpath, stat } from "fs/promises";
+import { extname, join, sep } from "path";
 
 /**
  * Serves runtime uploads.
@@ -26,43 +26,36 @@ const CONTENT_TYPES: Record<string, string> = {
 };
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ path: string[] }> }
 ) {
   const { path: segments } = await params;
 
-  if (!segments?.length) {
+  if (!segments?.length || segments.some((s) => !s || s === "." || s === ".." || /[/\\]/.test(s))) {
     return new NextResponse("Not found", { status: 404 });
   }
 
-  // Resolve, then verify the result is still inside the uploads root. Segments
-  // arrive URL-decoded, so "..", encoded or not, has to be rejected here
-  // rather than trusted to the router.
-  const requested = normalize(join(UPLOADS_ROOT, ...segments));
-  if (
-    requested !== UPLOADS_ROOT &&
-    !requested.startsWith(UPLOADS_ROOT + sep)
-  ) {
-    return new NextResponse("Not found", { status: 404 });
-  }
-
-  const ext = requested.split(".").pop()?.toLowerCase() ?? "";
-  const contentType = CONTENT_TYPES[ext];
-  if (!contentType) {
+  const requested = join(UPLOADS_ROOT, ...segments);
+  const ext = extname(requested).slice(1).toLowerCase();
+  if (!Object.hasOwn(CONTENT_TYPES, ext)) {
     return new NextResponse("Not found", { status: 404 });
   }
 
   try {
-    const info = await stat(requested);
+    // Support a symlinked uploads directory while keeping nested symlinks
+    // from resolving outside it.
+    const [root, path] = await Promise.all([realpath(UPLOADS_ROOT), realpath(requested)]);
+    if (!path.startsWith(root + sep)) return new NextResponse("Not found", { status: 404 });
+    const info = await stat(path);
     if (!info.isFile()) {
       return new NextResponse("Not found", { status: 404 });
     }
 
-    const file = await readFile(requested);
-    return new NextResponse(new Uint8Array(file), {
+    const file = request.method === "HEAD" ? null : new Uint8Array(await readFile(path));
+    return new NextResponse(file, {
       headers: {
-        "Content-Type": contentType,
-        "Content-Length": String(info.size),
+        "Content-Type": CONTENT_TYPES[ext],
+        "Content-Length": String(file?.byteLength ?? info.size),
         // Filenames are UUID-based and content never changes in place, so
         // these are safe to cache permanently.
         "Cache-Control": "public, max-age=31536000, immutable",

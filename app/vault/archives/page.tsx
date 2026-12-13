@@ -1,5 +1,4 @@
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { requireVaultSession } from "@/lib/vaultSession";
 import { prisma } from "@/lib/prisma";
 import { FolderHeart } from "lucide-react";
 import { Reveal } from "@/components/ui/Reveal";
@@ -10,10 +9,10 @@ import ArchivesGrid from "./ArchivesGrid";
 export const metadata = { title: "Archives" };
 
 export default async function AllArchivesPage() {
-  const session = await getServerSession(authOptions);
+  const session = await requireVaultSession();
 
   const archives = await prisma.archive.findMany({
-    where: { userId: session!.user.id },
+    where: { userId: session.user.id },
     orderBy: { updatedAt: "desc" },
     select: {
       id: true,
@@ -27,7 +26,7 @@ export default async function AllArchivesPage() {
 
   return (
     <div className="space-y-8">
-      <Reveal className="flex flex-col gap-4 border-b border-line pb-6 sm:flex-row sm:items-end sm:justify-between">
+      <Reveal className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-6">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
             Archives
@@ -38,9 +37,7 @@ export default async function AllArchivesPage() {
               : `${archives.length} ${archives.length === 1 ? "collection" : "collections"}.`}
           </p>
         </div>
-        <div className="shrink-0">
-          <CreateArchiveButton />
-        </div>
+        {archives.length > 0 && <CreateArchiveButton />}
       </Reveal>
 
       {archives.length === 0 ? (

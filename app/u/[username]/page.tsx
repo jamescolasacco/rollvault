@@ -1,3 +1,6 @@
+import { ROLL_CARD_SELECT } from "@/lib/rollCardSelect";
+import { PUBLIC_ROLL_FILTER } from "@/lib/rollPins";
+import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
@@ -5,30 +8,11 @@ import { notFound } from "next/navigation";
 import { ArrowUpRight, Film, Pin } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { GalleryHeader } from "@/components/gallery/GalleryHeader";
-import { RollCard, type RollCardData } from "@/components/gallery/RollCard";
+import { RollCard } from "@/components/gallery/RollCard";
 import { Reveal } from "@/components/ui/Reveal";
 import { EmptyState } from "@/components/ui/primitives";
 
-const ROLL_CARD_SELECT = {
-  id: true,
-  slug: true,
-  title: true,
-  description: true,
-  coverImage: true,
-  filmStock: true,
-  camera: true,
-  lens: true,
-  iso: true,
-  lab: true,
-  _count: { select: { photos: true } },
-  photos: {
-    take: 1,
-    orderBy: { orderIndex: "asc" as const },
-    select: { url: true, thumbUrl: true, blurDataUrl: true },
-  },
-} as const;
-
-async function getProfile(username: string) {
+const getProfile = cache(async (username: string) => {
   return prisma.user.findUnique({
     where: { username },
     select: {
@@ -44,20 +28,23 @@ async function getProfile(username: string) {
           title: true,
           description: true,
           rolls: {
-            where: { showOnProfile: true, pinOrder: null, archives: { none: { showOnProfile: false } } },
+            where: { ...PUBLIC_ROLL_FILTER, user: { username } },
             orderBy: { createdAt: "desc" },
             select: ROLL_CARD_SELECT,
           },
         },
       },
       rolls: {
-        where: { archives: { none: {} }, showOnProfile: true, pinOrder: null },
+        where: {
+          ...PUBLIC_ROLL_FILTER,
+          OR: [{ pinOrder: { not: null } }, { archives: { none: {} } }],
+        },
         orderBy: { createdAt: "desc" },
         select: ROLL_CARD_SELECT,
       },
     },
   });
-}
+});
 
 export async function generateMetadata({
   params,
@@ -65,10 +52,7 @@ export async function generateMetadata({
   params: Promise<{ username: string }>;
 }): Promise<Metadata> {
   const { username } = await params;
-  const user = await prisma.user.findUnique({
-    where: { username },
-    select: { username: true, bio: true, avatar: true },
-  });
+  const user = await getProfile(username);
 
   if (!user) return { title: "Photographer not found" };
 
@@ -101,15 +85,14 @@ export default async function PublicProfilePage({
 
   if (!user) notFound();
 
-  const pinnedRolls = await prisma.roll.findMany({
-    where: { userId: user.id, showOnProfile: true, pinOrder: { not: null }, archives: { none: { showOnProfile: false } } },
-    orderBy: { pinOrder: "asc" },
-    select: ROLL_CARD_SELECT,
-  });
-
-  const visibleArchives = user.archives.filter((a) => a.rolls.length > 0);
-  const hasContent =
-    pinnedRolls.length > 0 || user.rolls.length > 0 || visibleArchives.length > 0;
+  const pinnedRolls = user.rolls
+    .filter((roll) => roll.pinOrder !== null)
+    .sort((a, b) => Number(a.pinOrder) - Number(b.pinOrder));
+  const standaloneRolls = user.rolls.filter((roll) => roll.pinOrder === null);
+  // Pinned cards appear once, but still count toward their archives. Keep
+  // the archive link available even if every member is pinned.
+  const visibleArchives = user.archives.filter((archive) => archive.rolls.length);
+  const hasContent = user.rolls.length > 0 || visibleArchives.length > 0;
 
   return (
     <div data-surface="gallery" className="min-h-dvh bg-surface text-text">
@@ -139,7 +122,7 @@ export default async function PublicProfilePage({
             @{user.username}
           </h1>
 
-          <p className="mt-3 max-w-md text-pretty text-[15px] leading-relaxed text-text-muted">
+          <p className="mt-3 max-w-full whitespace-pre-line [overflow-wrap:anywhere] sm:max-w-md text-pretty text-[15px] leading-relaxed text-text-muted">
             {user.bio || (
               <span className="font-serif italic text-text-faint">
                 Analog photographer
@@ -172,7 +155,7 @@ export default async function PublicProfilePage({
                   {pinnedRolls.map((roll, i) => (
                     <Reveal key={roll.id} index={i} delay={0.08}>
                       <RollCard
-                        roll={roll as RollCardData}
+                        roll={roll}
                         username={user.username}
                         pinned
                         priority={i === 0}
@@ -182,12 +165,12 @@ export default async function PublicProfilePage({
                 </section>
               )}
 
-              {user.rolls.length > 0 && (
+              {standaloneRolls.length > 0 && (
                 <section className="space-y-4">
-                  {user.rolls.map((roll, i) => (
+                  {standaloneRolls.map((roll, i) => (
                     <Reveal key={roll.id} index={i} delay={0.1}>
                       <RollCard
-                        roll={roll as RollCardData}
+                        roll={roll}
                         username={user.username}
                         priority={pinnedRolls.length === 0 && i === 0}
                       />
@@ -222,10 +205,15 @@ export default async function PublicProfilePage({
                   </Reveal>
 
                   <div className="space-y-4 border-l border-line pl-4 sm:pl-6">
-                    {archive.rolls.map((roll, i) => (
+                    {archive.rolls.every((roll) => roll.pinOrder !== null) && (
+                      <p className="text-sm text-text-muted">
+                        {archive.rolls.length === 1 ? "This roll is pinned above." : "All rolls are pinned above."}
+                      </p>
+                    )}
+                    {archive.rolls.filter((roll) => roll.pinOrder === null).map((roll, i) => (
                       <Reveal key={roll.id} index={i} delay={0.14}>
                         <RollCard
-                          roll={roll as RollCardData}
+                          roll={roll}
                           username={user.username}
                         />
                       </Reveal>

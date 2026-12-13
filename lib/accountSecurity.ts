@@ -1,6 +1,6 @@
 import crypto from "crypto";
-import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
+import { sendEmailVerificationCode } from "./notificationDelivery";
 
 export const VERIFICATION_CODE_LENGTH = 6;
 export const VERIFICATION_CODE_TTL_MINUTES = 15;
@@ -8,41 +8,6 @@ export const VERIFICATION_CODE_COOLDOWN_SECONDS = 60;
 export const VERIFICATION_MAX_ATTEMPTS = 5;
 export const PASSWORD_RESET_TTL_MINUTES = 30;
 export const EMAIL_CHANGE_TOKEN_TTL_MINUTES = 60;
-
-export class VerificationCooldownError extends Error {
-  retryAfterSeconds: number;
-
-  constructor(retryAfterSeconds: number, message?: string) {
-    const safeRetryAfter = Math.max(1, Math.ceil(retryAfterSeconds));
-    super(
-      message ??
-        `Please wait ${safeRetryAfter} second${safeRetryAfter === 1 ? "" : "s"} before requesting a new code.`
-    );
-    this.name = "VerificationCooldownError";
-    this.retryAfterSeconds = safeRetryAfter;
-  }
-}
-
-export async function getVerificationCooldownRemainingSeconds(
-  userId: string,
-  db: Prisma.TransactionClient = prisma
-): Promise<number> {
-  const recentCode = await db.verificationCode.findFirst({
-    where: { userId },
-    orderBy: { createdAt: "desc" },
-    select: { createdAt: true },
-  });
-
-  if (!recentCode) return 0;
-
-  const nowMs = Date.now();
-  const cooldownEndsAtMs =
-    recentCode.createdAt.getTime() + VERIFICATION_CODE_COOLDOWN_SECONDS * 1000;
-  const remainingMs = cooldownEndsAtMs - nowMs;
-
-  if (remainingMs <= 0) return 0;
-  return Math.ceil(remainingMs / 1000);
-}
 
 export function hashSecret(value: string): string {
   return crypto.createHash("sha256").update(value).digest("hex");
@@ -60,36 +25,99 @@ export function generatePasswordResetToken(): string {
   return crypto.randomBytes(32).toString("hex");
 }
 
-export async function issueEmailVerificationCode(userId: string) {
-  return prisma.$transaction(async (tx) => {
-    const cooldownRemainingSeconds = await getVerificationCooldownRemainingSeconds(
-      userId, tx
-    );
-    if (cooldownRemainingSeconds > 0) {
-      throw new VerificationCooldownError(cooldownRemainingSeconds);
+function cooldownRemaining(createdAt: Date, now = Date.now()) {
+  const end = createdAt.getTime() + VERIFICATION_CODE_COOLDOWN_SECONDS * 1000;
+  return Math.max(0, Math.ceil((end - now) / 1000));
+}
+
+type EmailVerification = {
+  status: "sent" | "pending" | "unavailable";
+  retryAfterSeconds: number;
+};
+
+export async function requestEmailVerification(
+  user: { id: string; email: string },
+  resend = false
+): Promise<EmailVerification> {
+  const verification = await prisma.$transaction(async (tx) => {
+    const latest = await tx.verificationCode.findFirst({
+      where: { userId: user.id },
+      orderBy: { createdAt: "desc" },
+    });
+    const now = new Date();
+    if (latest) {
+      const retryAfterSeconds = cooldownRemaining(latest.createdAt, now.getTime());
+      const active = !latest.consumedAt && latest.expiresAt > now && latest.attempts < VERIFICATION_MAX_ATTEMPTS;
+      // Returning to login should never silently replace a code the user just received.
+      if (retryAfterSeconds || (active && !resend)) {
+        return { status: active ? "pending" : "unavailable", retryAfterSeconds } as const;
+      }
     }
 
-    const now = new Date();
-
     await tx.verificationCode.updateMany({
-      where: {
-        userId,
-        consumedAt: null,
-      },
+      where: { userId: user.id, consumedAt: null },
       data: { consumedAt: now },
     });
 
     const code = generateNumericCode();
-    const expiresAt = new Date(now.getTime() + VERIFICATION_CODE_TTL_MINUTES * 60 * 1000);
-
-    await tx.verificationCode.create({
+    const { id } = await tx.verificationCode.create({
       data: {
-        userId,
+        userId: user.id,
         codeHash: hashSecret(code),
-        expiresAt,
+        createdAt: now,
+        expiresAt: new Date(now.getTime() + VERIFICATION_CODE_TTL_MINUTES * 60 * 1000),
       },
     });
+    return { status: "created", id, code, createdAt: now } as const;
+  });
 
-    return { code, expiresAt };
+  if (verification.status !== "created") return verification;
+
+  // The provider can take several seconds. Keep network I/O outside SQLite's write transaction.
+  let status: EmailVerification["status"] = "sent";
+  try {
+    await sendEmailVerificationCode({ toEmail: user.email, code: verification.code });
+  } catch (error) {
+    console.error("Email verification delivery failed:", error);
+    status = "unavailable";
+    await prisma.verificationCode.updateMany({
+      where: { id: verification.id, consumedAt: null },
+      data: { consumedAt: new Date() },
+    });
+  }
+  return {
+    status,
+    retryAfterSeconds: cooldownRemaining(verification.createdAt),
+  };
+}
+
+export async function confirmEmailVerification(userId: string, code: string) {
+  if (!/^\d{6}$/.test(code)) return false;
+  return prisma.$transaction(async (tx) => {
+    // Read and consume inside one transaction. A second submission cannot
+    // reuse the code or overwrite the attempt count after a resend.
+    const latest = await tx.verificationCode.findFirst({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+    });
+    const now = new Date();
+    if (!latest || latest.consumedAt || latest.expiresAt <= now || latest.attempts >= VERIFICATION_MAX_ATTEMPTS) {
+      return false;
+    }
+    const matches = hashSecret(code) === latest.codeHash;
+    await tx.verificationCode.update({
+      where: { id: latest.id },
+      data: {
+        attempts: { increment: 1 },
+        consumedAt: matches || latest.attempts + 1 >= VERIFICATION_MAX_ATTEMPTS ? now : null,
+      },
+    });
+    if (!matches) return false;
+
+    await tx.user.update({
+      where: { id: userId },
+      data: { emailVerified: true },
+    });
+    return true;
   });
 }

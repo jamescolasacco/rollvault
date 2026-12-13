@@ -5,6 +5,7 @@ import { signOut } from "next-auth/react";
 import { LogOut } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
+import { toast } from "@/components/ui/Toast";
 import { Tooltip } from "@/components/ui/Tooltip";
 
 /**
@@ -25,7 +26,7 @@ export function LogoutButton() {
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Sign out"
-          className="rounded-md p-2 text-text-faint transition-colors hover:bg-surface-hover hover:text-accent"
+          className="rounded-md p-3 sm:p-2 text-text-faint transition-colors hover:bg-surface-hover hover:text-accent"
         >
           <LogOut className="h-4 w-4" />
         </button>
@@ -49,9 +50,14 @@ export function LogoutButton() {
             <Button
               variant="primary"
               loading={busy}
-              onClick={() => {
+              onClick={async () => {
                 setBusy(true);
-                signOut({ callbackUrl: "/" });
+                try {
+                  await signOut({ callbackUrl: "/" });
+                } catch {
+                  setBusy(false);
+                  toast.error("Couldn't sign out. Check your connection and try again.");
+                }
               }}
             >
               Sign out

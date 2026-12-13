@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { ArrowLeft, Film } from "lucide-react";
 import { createRoll } from "@/app/actions/roll";
-import { Button } from "@/components/ui/Button";
 import { Input, Textarea, Label } from "@/components/ui/Field";
 import { Reveal } from "@/components/ui/Reveal";
+import { NewRollControls } from "./NewRollControls";
 
 export const metadata = { title: "New roll" };
 
@@ -37,7 +37,7 @@ export default function NewRollPage() {
       <Reveal delay={0.06}>
         <form
           action={createRoll}
-          className="space-y-5 rounded-xl border border-line bg-surface-raised p-6"
+          className="space-y-5 rounded-xl border border-line bg-surface-raised p-4 sm:p-6"
         >
           <div className="space-y-1.5">
             <Label htmlFor="roll-title">Title</Label>
@@ -45,6 +45,8 @@ export default function NewRollPage() {
               id="roll-title"
               name="title"
               required
+              pattern={".*\\S.*"}
+              title="Enter a title with at least one non-space character."
               autoFocus
               maxLength={120}
               placeholder="Summer in Kyoto"
@@ -63,9 +65,7 @@ export default function NewRollPage() {
             <p className="text-xs text-text-faint">Optional.</p>
           </div>
 
-          <Button type="submit" variant="primary" size="lg" block>
-            Load roll
-          </Button>
+          <NewRollControls />
         </form>
       </Reveal>
     </div>

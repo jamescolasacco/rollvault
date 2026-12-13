@@ -28,7 +28,11 @@ export async function PATCH(req: Request) {
             return NextResponse.json({ error: "Email verification required." }, { status: 403 });
         }
 
-        const { bio, avatar, email, currentPassword } = await req.json();
+        const body = await req.json().catch(() => null);
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+            return NextResponse.json({ error: "Invalid profile details." }, { status: 400 });
+        }
+        const { bio, avatar, email, currentPassword } = body;
 
         const currentUser = await prisma.user.findUnique({
             where: { id: session.user.id },
@@ -142,31 +146,34 @@ export async function PATCH(req: Request) {
                 process.env.APP_BASE_URL ||
                 process.env.NEXTAUTH_URL;
             if (!origin) throw new Error("Set APP_BASE_URL for email delivery.");
-            const confirmationLink = `${origin}/api/auth/email-change/confirm?token=${encodeURIComponent(
-                token
-            )}`;
+            const confirmationLink = new URL("/confirm-email", origin);
+            confirmationLink.searchParams.set("token", token);
 
-            await prisma.$transaction([
-                prisma.emailChangeToken.deleteMany({
+            const issued = await prisma.$transaction(async (tx) => {
+                // A password reset or another confirmed change can finish during bcrypt.
+                const unchanged = await tx.user.findUnique({
                     where: {
-                        userId: updated.id,
-                        usedAt: null,
+                        id: updated.id,
+                        password: currentUser.password,
+                        email: currentUser.email,
                     },
-                }),
-                prisma.emailChangeToken.create({
-                    data: {
-                        userId: updated.id,
-                        newEmail: requestedEmailChange,
-                        tokenHash,
-                        expiresAt,
-                    },
-                }),
-            ]);
+                    select: { id: true },
+                });
+                if (!unchanged) return false;
+                await tx.emailChangeToken.deleteMany({ where: { userId: updated.id, usedAt: null } });
+                await tx.emailChangeToken.create({
+                    data: { userId: updated.id, newEmail: requestedEmailChange, tokenHash, expiresAt },
+                });
+                return true;
+            });
+            if (!issued) {
+                return NextResponse.json({ error: "Account details changed. Please log in again." }, { status: 409 });
+            }
 
             try {
                 await sendEmailChangeConfirmationEmail({
                     toEmail: requestedEmailChange,
-                    confirmationLink,
+                    confirmationLink: confirmationLink.href,
                 });
             } catch (err) {
                 console.error("Email change confirmation delivery failure:", err);

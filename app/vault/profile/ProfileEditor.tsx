@@ -7,8 +7,10 @@ import { useRouter } from "next/navigation";
 import Cropper from "react-easy-crop";
 import { ExternalLink, Sparkles, UploadCloud, User } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, Label, Textarea } from "@/components/ui/Field";
+import { ShareButton } from "@/components/ShareButton";
 import { Badge } from "@/components/ui/primitives";
 import { Reveal } from "@/components/ui/Reveal";
 import { toast } from "@/components/ui/Toast";
@@ -36,7 +38,9 @@ export default function ProfileEditor({
   rolls: PinnableRoll[];
 }) {
   const router = useRouter();
+  const { confirm, confirmDialog } = useConfirm();
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const previewRef = React.useRef<React.RefObject<HTMLImageElement> | null>(null);
 
   const [bio, setBio] = React.useState(user.bio ?? "");
   const [avatar, setAvatar] = React.useState(user.avatar);
@@ -53,8 +57,13 @@ export default function ProfileEditor({
   } | null>(null);
   const [uploading, setUploading] = React.useState(false);
 
+  React.useEffect(() => {
+    if (imageSrc) return () => URL.revokeObjectURL(imageSrc);
+  }, [imageSrc]);
+
   const isFree = user.tier === "FREE";
   const usage = Math.min(user.photoCount / FREE_TIER_LIMIT, 1);
+  const remaining = FREE_TIER_LIMIT - user.photoCount;
   const [savedBio, setSavedBio] = React.useState(user.bio ?? "");
   const bioDirty = bio !== savedBio;
 
@@ -67,7 +76,11 @@ export default function ProfileEditor({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ bio }),
       });
-      if (!res.ok) throw new Error();
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        toast.error(data.error || "Couldn't save your profile");
+        return;
+      }
       setSavedBio(bio);
       toast.success("Profile saved");
       router.refresh();
@@ -78,16 +91,39 @@ export default function ProfileEditor({
     }
   };
 
+  const removeAvatar = () => {
+    confirm({
+      title: "Remove your avatar?",
+      consequence: "Your profile will show the default icon until you upload a new photo.",
+      confirmLabel: "Remove avatar",
+      onConfirm: async () => {
+        try {
+          const res = await fetch("/api/user", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ avatar: null }),
+          });
+          if (!res.ok) throw new Error();
+          setAvatar(null);
+          toast.success("Avatar removed");
+          router.refresh();
+        } catch {
+          toast.error("Couldn't remove your avatar");
+        }
+      },
+    });
+  };
+
   const uploadAvatar = async () => {
-    if (!imageSrc || !croppedArea) return;
+    const image = previewRef.current?.current;
+    if (!image || !croppedArea || uploading) return;
 
     setUploading(true);
     try {
-      const blob = await getCroppedImg(imageSrc, croppedArea);
-      if (!blob) throw new Error("Couldn't read that crop.");
+      const blob = await getCroppedImg(image, croppedArea);
 
       const body = new FormData();
-      body.append("file", blob, "avatar.jpg");
+      body.append("file", blob, "avatar.png");
 
       const res = await fetch("/api/user/avatar", { method: "POST", body });
       if (!res.ok) {
@@ -112,17 +148,15 @@ export default function ProfileEditor({
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <Reveal>
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-          Profile
-        </h1>
-        <p className="mt-1 text-sm text-text-muted">
-          How you appear on your public vault.
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Profile</h1>
+          <ShareButton url={`/u/${user.username}`} label="Share profile" />
+        </div>
       </Reveal>
 
       <Reveal delay={0.04}>
-        <div className="space-y-6 rounded-xl border border-line bg-surface-raised p-6">
-          <div className="flex items-center gap-5">
+        <div className="space-y-6 rounded-xl border border-line bg-surface-raised p-4 sm:p-6">
+          <div className="flex items-center gap-4 sm:gap-5">
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
@@ -152,32 +186,42 @@ export default function ProfileEditor({
               ref={fileInputRef}
               type="file"
               accept="image/*"
-              className="sr-only"
+              hidden
               onChange={(event) => {
                 const file = event.target.files?.[0];
                 if (!file) return;
-                const reader = new FileReader();
-                reader.addEventListener("load", () =>
-                  setImageSrc(reader.result?.toString() ?? null)
-                );
-                reader.readAsDataURL(file);
                 event.target.value = "";
+                if (!file.size || !file.type.startsWith("image/")) {
+                  toast.error("Choose an image file.");
+                  return;
+                }
+                setCroppedArea(null);
+                setCrop({ x: 0, y: 0 });
+                setZoom(1);
+                setImageSrc(URL.createObjectURL(file));
               }}
             />
 
             <div className="min-w-0">
-              <p className="font-semibold tracking-tight">@{user.username}</p>
+              <p className="font-semibold tracking-tight [overflow-wrap:anywhere]">@{user.username}</p>
               <Link
                 href={`/u/${user.username}`}
                 target="_blank"
-                className="mt-1 inline-flex items-center gap-1.5 text-sm text-accent transition-colors hover:text-accent-hover"
+                className="mt-1 inline-flex items-center gap-1.5 text-sm text-text-muted underline underline-offset-4 transition-colors hover:text-text"
               >
                 View public page
                 <ExternalLink className="h-3 w-3" />
               </Link>
-              <p className="mt-1 text-xs text-text-faint">
-                Click the avatar to change it.
-              </p>
+              <div className="mt-1 flex flex-wrap gap-x-4 text-xs text-text-muted">
+                <button type="button" className="py-1.5 hover:text-text" onClick={() => fileInputRef.current?.click()}>
+                  {avatar ? "Change photo" : "Add photo"}
+                </button>
+                {avatar && (
+                  <button type="button" className="py-1.5 hover:text-critical" aria-label="Remove avatar" onClick={removeAvatar}>
+                    Remove
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
@@ -224,7 +268,7 @@ export default function ProfileEditor({
       {/* Capacity. The Pro plan is real but not open yet, so this states that
           plainly instead of offering a button that does nothing. */}
       <Reveal delay={0.08}>
-        <div className="space-y-4 rounded-xl border border-line bg-surface-raised p-6">
+        <div className="space-y-4 rounded-xl border border-line bg-surface-raised p-4 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <h2 className="font-semibold tracking-tight">Vault capacity</h2>
@@ -245,25 +289,27 @@ export default function ProfileEditor({
             <div className="flex justify-between text-sm">
               <span className="text-text-muted">Frames stored</span>
               <span className="font-mono tabular-nums text-text">
-                {user.photoCount.toLocaleString()}
-                {isFree && ` / ${FREE_TIER_LIMIT.toLocaleString()}`}
+                {user.photoCount.toLocaleString("en-US")}
+                {isFree && ` / ${FREE_TIER_LIMIT.toLocaleString("en-US")}`}
               </span>
             </div>
 
-            <div className="h-1.5 overflow-hidden rounded-full bg-surface-inset">
-              <div
-                className={`h-full rounded-full transition-[width] duration-[--dur-slower] ${
-                  usage > 0.9 ? "bg-critical" : "bg-accent"
-                }`}
-                style={{ width: isFree ? `${usage * 100}%` : "100%" }}
-              />
-            </div>
+            {isFree && (
+              <div className="h-1.5 overflow-hidden rounded-full bg-surface-inset" aria-hidden>
+                <div
+                  className={`h-full rounded-full transition-[width] duration-(--dur-slower) ${
+                    usage > 0.9 ? "bg-critical" : "bg-accent"
+                  }`}
+                  style={{ width: `${usage * 100}%` }}
+                />
+              </div>
+            )}
 
             <p className="text-xs text-text-faint">
               {isFree
-                ? user.photoCount >= FREE_TIER_LIMIT
+                ? remaining <= 0
                   ? "Your vault is full. Delete some frames to make room."
-                  : `${(FREE_TIER_LIMIT - user.photoCount).toLocaleString()} frames remaining on the free plan.`
+                  : `${remaining.toLocaleString("en-US")} ${remaining === 1 ? "frame" : "frames"} remaining on the free plan.`
                 : "Unlimited storage."}
             </p>
           </div>
@@ -288,7 +334,7 @@ export default function ProfileEditor({
             >
               Cancel
             </Button>
-            <Button variant="primary" loading={uploading} onClick={uploadAvatar}>
+            <Button variant="primary" disabled={!croppedArea} loading={uploading} onClick={uploadAvatar}>
               Save avatar
             </Button>
           </>
@@ -299,13 +345,20 @@ export default function ProfileEditor({
             {imageSrc && (
               <Cropper
                 image={imageSrc}
+                setImageRef={(ref) => { previewRef.current = ref; }}
+                mediaProps={{
+                  onError: () => {
+                    setImageSrc(null);
+                    toast.error("Couldn't open that photo. Try a JPEG, PNG or WebP.");
+                  },
+                }}
                 crop={crop}
                 zoom={zoom}
                 aspect={1}
                 cropShape="round"
                 showGrid={false}
                 onCropChange={setCrop}
-                onCropComplete={(_area, pixels) => setCroppedArea(pixels)}
+                onCropAreaChange={(_area, pixels) => setCroppedArea(pixels)}
                 onZoomChange={setZoom}
               />
             )}
@@ -316,6 +369,7 @@ export default function ProfileEditor({
             <input
               id="avatar-zoom"
               type="range"
+              disabled={uploading}
               min={1}
               max={3}
               step={0.05}
@@ -326,6 +380,7 @@ export default function ProfileEditor({
           </div>
         </div>
       </Dialog>
+      {confirmDialog}
     </div>
   );
 }

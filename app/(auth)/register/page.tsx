@@ -1,17 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { LoginForm } from "../LoginForm";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { AuthShell, AuthNotice } from "../AuthShell";
 
-import { validateUsername } from "@/lib/account";
+import { validatePassword, validateUsername } from "@/lib/account";
 
 export default function RegisterPage() {
-  const router = useRouter();
+  const [registration, setRegistration] = useState<{
+    username: string;
+    email: string;
+    retryAfterSeconds: number;
+    deliveryFailed: boolean;
+  }>();
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -23,6 +28,7 @@ export default function RegisterPage() {
   // them, rather than only after a round-trip.
   const usernameError = username ? validateUsername(username) ?? undefined : undefined;
 
+  const passwordLengthError = password.length >= 8 ? validatePassword(password) : undefined;
   const passwordError =
     confirmPassword && password !== confirmPassword
       ? "Passwords don't match."
@@ -32,7 +38,7 @@ export default function RegisterPage() {
     event.preventDefault();
     setError("");
 
-    if (usernameError || passwordError) return;
+    if (usernameError || passwordLengthError || passwordError) return;
 
     setLoading(true);
     try {
@@ -45,14 +51,31 @@ export default function RegisterPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || "Registration failed.");
 
-      router.push(
-        `/login?${new URLSearchParams({ registered: "1", identifier: username.trim() })}`
-      );
+      // Keep the password only in this form's memory until verification.
+      setRegistration({
+        username: data.user.username,
+        email: data.user.email,
+        retryAfterSeconds: data.retryAfterSeconds,
+        deliveryFailed: Boolean(data.deliveryWarnings?.length),
+      });
+      setConfirmPassword("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Registration failed.");
       setLoading(false);
     }
   };
+
+  if (registration) {
+    return (
+      <LoginForm
+        initialIdentifier={registration.username}
+        registration={{ password, retryAfterSeconds: registration.retryAfterSeconds }}
+        notice={registration.deliveryFailed
+          ? { message: "", error: "Account created, but we couldn't send a code. Try resending shortly." }
+          : { message: `Enter the 6-digit code sent to ${registration.email}. It expires in 15 minutes.`, error: "" }}
+      />
+    );
+  }
 
   return (
     <AuthShell
@@ -78,6 +101,7 @@ export default function RegisterPage() {
               {...props}
               type="email"
               required
+              readOnly={loading}
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -95,9 +119,12 @@ export default function RegisterPage() {
             <Input
               {...props}
               required
+              readOnly={loading}
               minLength={3}
               maxLength={15}
               autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="filmlover99"
@@ -105,11 +132,12 @@ export default function RegisterPage() {
           )}
         </Field>
 
-        <Field label="Password" hint="Use at least 8 characters.">
+        <Field label="Password" hint="Use at least 8 characters." error={passwordLengthError}>
           {(props) => (
             <PasswordInput
               {...props}
               required
+              readOnly={loading}
               minLength={8}
               autoComplete="new-password"
               value={password}
@@ -124,6 +152,7 @@ export default function RegisterPage() {
             <PasswordInput
               {...props}
               required
+              readOnly={loading}
               autoComplete="new-password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
@@ -137,7 +166,7 @@ export default function RegisterPage() {
           variant="primary"
           block
           loading={loading}
-          disabled={Boolean(usernameError || passwordError)}
+          disabled={Boolean(usernameError || passwordLengthError || passwordError)}
         >
           Create account
         </Button>

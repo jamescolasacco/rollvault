@@ -3,6 +3,7 @@
 import * as React from "react";
 import { FilmStrip } from "./FilmStrip";
 import { Lightbox } from "./Lightbox";
+import { linkedFrame } from "./navigation";
 import type { GalleryPhoto } from "./types";
 
 /**
@@ -20,29 +21,58 @@ export function RollStripView({
   rollTitle: string;
 }) {
   const [activeIndex, setActiveIndex] = React.useState(0);
-  const [lightboxIndex, setLightboxIndex] = React.useState<number | null>(null);
+  const [open, setOpen] = React.useState(false);
+  const activeFrame = React.useRef<HTMLButtonElement>(null);
+  const index = Math.min(activeIndex, photos.length - 1);
+
+  React.useEffect(() => {
+    function openLinkedFrame() {
+      const frame = linkedFrame(window.location.hash, photos.length);
+      if (frame === null) return;
+      setActiveIndex(frame);
+      setOpen(true);
+    }
+    openLinkedFrame();
+    window.addEventListener("hashchange", openLinkedFrame);
+    return () => window.removeEventListener("hashchange", openLinkedFrame);
+  }, [photos.length]);
+
+  function updateLink(frame: number | null) {
+    if (linkedFrame(window.location.hash, photos.length) === null) return;
+    const url = new URL(window.location.href);
+    url.hash = frame === null ? "" : `frame-${frame + 1}`;
+    window.history.replaceState(window.history.state, "", url);
+  }
+
+  if (!photos.length) return null;
 
   return (
     <>
       <FilmStrip
         photos={photos}
-        activeIndex={activeIndex}
+        activeIndex={index}
+        activeFrame={activeFrame}
+        lightboxOpen={open}
         onActiveIndexChange={setActiveIndex}
         onOpen={(index) => {
           setActiveIndex(index);
-          setLightboxIndex(index);
+          setOpen(true);
         }}
       />
 
       <Lightbox
         photos={photos}
-        index={lightboxIndex}
+        index={open ? index : null}
         rollTitle={rollTitle}
-        onIndexChange={(index) => {
-          setLightboxIndex(index);
-          setActiveIndex(index);
+        onIndexChange={(frame) => {
+          setActiveIndex(frame);
+          updateLink(frame);
         }}
-        onClose={() => setLightboxIndex(null)}
+        onClose={() => {
+          setOpen(false);
+          updateLink(null);
+        }}
+        returnFocus={activeFrame}
       />
     </>
   );

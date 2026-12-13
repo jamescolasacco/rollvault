@@ -7,15 +7,10 @@ import {
     parseSignInIdentifier,
 } from "./account";
 import {
-    getVerificationCooldownRemainingSeconds,
+    confirmEmailVerification,
     hashSecret,
-    issueEmailVerificationCode,
-    VERIFICATION_CODE_COOLDOWN_SECONDS,
-    VERIFICATION_CODE_LENGTH,
-    VERIFICATION_MAX_ATTEMPTS,
-    VerificationCooldownError,
+    requestEmailVerification,
 } from "./accountSecurity";
-import { sendEmailVerificationCode } from "./notificationDelivery";
 import { verifyTotpCode } from "./totp";
 import { pruneExpiredUnverifiedAccounts } from "./accountLifecycle";
 
@@ -34,10 +29,12 @@ export const authOptions: NextAuthOptions = {
                 identifier: { label: "Email / Username", type: "text" },
                 password: { label: "Password", type: "password" },
                 emailCode: { label: "Email Verification Code", type: "text" },
+                resend: { label: "Resend verification code", type: "text" },
                 totpCode: { label: "Authenticator Code", type: "text" },
             },
             async authorize(credentials) {
-                if (!credentials?.identifier || !credentials?.password) return null;
+                if (typeof credentials?.identifier !== "string" || typeof credentials?.password !== "string" ||
+                    !credentials.identifier || !credentials.password) return null;
                 await pruneExpiredUnverifiedAccounts();
 
                 const rawIdentifier = credentials.identifier.trim();
@@ -63,18 +60,24 @@ export const authOptions: NextAuthOptions = {
                 }
 
                 const registerFailedAttempt = async () => {
-                    const nextFailedAttempts = user.failedSignInAttempts + 1;
-                    const lockoutUntil =
-                        nextFailedAttempts >= MAX_FAILED_SIGN_INS
-                            ? new Date(now.getTime() + LOCKOUT_MINUTES * 60 * 1000)
-                            : null;
-
-                    await prisma.user.update({
-                        where: { id: user.id },
-                        data: {
-                            failedSignInAttempts: nextFailedAttempts,
-                            lockoutUntil,
-                        },
+                    await prisma.$transaction(async (tx) => {
+                        // Use the latest count, even if another attempt finished during bcrypt.
+                        const current = await tx.user.findUnique({
+                            where: { id: user.id, password: user.password },
+                            select: { failedSignInAttempts: true, lockoutUntil: true },
+                        });
+                        const time = Date.now();
+                        if (!current || (current.lockoutUntil && current.lockoutUntil.getTime() > time)) return;
+                        const attempts = current.lockoutUntil ? 1 : current.failedSignInAttempts + 1;
+                        await tx.user.update({
+                            where: { id: user.id },
+                            data: {
+                                failedSignInAttempts: attempts,
+                                lockoutUntil: attempts >= MAX_FAILED_SIGN_INS
+                                    ? new Date(time + LOCKOUT_MINUTES * 60 * 1000)
+                                    : null,
+                            },
+                        });
                     });
                 };
 
@@ -85,84 +88,25 @@ export const authOptions: NextAuthOptions = {
                 }
 
                 if (!user.emailVerified) {
-                    const emailCode = credentials.emailCode?.trim();
-
+                    const emailCode = typeof credentials.emailCode === "string" ? credentials.emailCode.trim() : "";
                     if (!emailCode) {
-                        let retryAfterSeconds = VERIFICATION_CODE_COOLDOWN_SECONDS;
-                        try {
-                            const verification = await issueEmailVerificationCode(user.id);
-                            await sendEmailVerificationCode({
-                                toEmail: user.email,
-                                code: verification.code,
-                            });
-                        } catch (error) {
-                            if (error instanceof VerificationCooldownError) {
-                                retryAfterSeconds = error.retryAfterSeconds;
-                            } else {
-                                console.error("Login email verification send failed:", error);
-                                retryAfterSeconds = await getVerificationCooldownRemainingSeconds(
-                                    user.id
-                                );
-                            }
-                        }
-                        throw new Error(`EMAIL_VERIFICATION_REQUIRED:${retryAfterSeconds}`);
+                        const verification = await requestEmailVerification(user, credentials.resend === "1");
+                        const reason = verification.status === "unavailable"
+                            ? "EMAIL_VERIFICATION_UNAVAILABLE"
+                            : "EMAIL_VERIFICATION_REQUIRED";
+                        throw new Error(`${reason}:${verification.retryAfterSeconds}`);
                     }
 
-                    if (!new RegExp(`^\\d{${VERIFICATION_CODE_LENGTH}}$`).test(emailCode)) {
+                    if (!await confirmEmailVerification(user.id, emailCode)) {
                         await registerFailedAttempt();
                         throw new Error("EMAIL_VERIFICATION_INVALID");
                     }
-
-                    const latestVerification = await prisma.verificationCode.findFirst({
-                        where: {
-                            userId: user.id,
-                            consumedAt: null,
-                        },
-                        orderBy: { createdAt: "desc" },
-                    });
-
-                    if (!latestVerification || latestVerification.expiresAt <= now) {
-                        if (latestVerification && latestVerification.consumedAt === null) {
-                            await prisma.verificationCode.update({
-                                where: { id: latestVerification.id },
-                                data: { consumedAt: new Date() },
-                            });
-                        }
-                        await registerFailedAttempt();
-                        throw new Error("EMAIL_VERIFICATION_INVALID");
-                    }
-
-                    const emailCodeMatches = hashSecret(emailCode) === latestVerification.codeHash;
-                    if (!emailCodeMatches) {
-                        const nextAttempts = latestVerification.attempts + 1;
-                        await prisma.verificationCode.update({
-                            where: { id: latestVerification.id },
-                            data: {
-                                attempts: nextAttempts,
-                                consumedAt:
-                                    nextAttempts >= VERIFICATION_MAX_ATTEMPTS ? new Date() : null,
-                            },
-                        });
-                        await registerFailedAttempt();
-                        throw new Error("EMAIL_VERIFICATION_INVALID");
-                    }
-
-                    await prisma.$transaction([
-                        prisma.verificationCode.update({
-                            where: { id: latestVerification.id },
-                            data: { consumedAt: new Date(), attempts: latestVerification.attempts + 1 },
-                        }),
-                        prisma.user.update({
-                            where: { id: user.id },
-                            data: { emailVerified: true },
-                        }),
-                    ]);
 
                     user.emailVerified = true;
                 }
 
                 if (user.totpEnabled) {
-                    const code = credentials.totpCode?.trim();
+                    const code = typeof credentials.totpCode === "string" ? credentials.totpCode.trim() : "";
                     if (!code) {
                         throw new Error("MFA_REQUIRED");
                     }

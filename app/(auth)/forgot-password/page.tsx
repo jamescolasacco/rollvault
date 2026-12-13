@@ -64,8 +64,11 @@ export default function ForgotPasswordPage() {
               required
               autoFocus
               autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              readOnly={loading}
               value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
+              onChange={(e) => { setIdentifier(e.target.value); setMessage(""); }}
               placeholder="you@example.com"
             />
           )}

@@ -2,15 +2,8 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { MAX_PINNED_ROLLS, normalizePins, PUBLIC_ROLL_FILTER } from "@/lib/rollPins";
 
-const MAX_PINNED_ROLLS = 3;
-
-/**
- * Pin or unpin a roll.
- *
- * pinOrder is kept dense (1..n) on both paths so the profile can order by it
- * directly and the bulk endpoint's uniqueness check always holds.
- */
 export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -23,71 +16,49 @@ export async function PATCH(
 
     const userId = session.user.id;
     const { id } = await params;
-    const { isPinned } = await req.json();
-
-    const roll = await prisma.roll.findUnique({
-      where: { id },
-      select: { userId: true, pinOrder: true, showOnProfile: true },
-    });
-
-    if (!roll || roll.userId !== userId) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    const isPinned = (await req.json().catch(() => null))?.isPinned;
+    if (typeof isPinned !== "boolean") {
+      return NextResponse.json({ error: "Invalid pin preference." }, { status: 400 });
     }
 
-    if (isPinned) {
-      if (roll.pinOrder !== null) {
-        return NextResponse.json({ pinOrder: roll.pinOrder });
+    // Check visibility and count inside the write transaction. Two tabs
+    // pinning at once must not both claim the last available slot.
+    return await prisma.$transaction(async (tx) => {
+      const roll = await tx.roll.findUnique({
+        where: { id, userId },
+        select: { pinOrder: true },
+      });
+      if (!roll) {
+        return NextResponse.json({ error: "Not found" }, { status: 404 });
       }
 
-      // An unlisted roll can't lead a public profile.
-      if (!roll.showOnProfile) {
+      if (!isPinned && roll.pinOrder !== null) {
+        await tx.roll.update({ where: { id }, data: { pinOrder: null } });
+      }
+      const pins = await normalizePins(tx, userId);
+      if (!isPinned) return NextResponse.json({ pinOrder: null });
+
+      const current = pins.find((pin) => pin.id === id);
+      if (current) return NextResponse.json({ pinOrder: current.pinOrder });
+
+      const visible = await tx.roll.count({ where: { id, userId, ...PUBLIC_ROLL_FILTER } });
+      if (!visible) {
         return NextResponse.json(
-          { error: "Make this roll visible on your profile before pinning it." },
+          { error: "Make this roll and its archives visible on your profile before pinning it." },
           { status: 400 }
         );
       }
-
-      const pinnedCount = await prisma.roll.count({
-        where: { userId, pinOrder: { not: null } },
-      });
-
-      if (pinnedCount >= MAX_PINNED_ROLLS) {
+      if (pins.length >= MAX_PINNED_ROLLS) {
         return NextResponse.json(
           { error: `You can pin up to ${MAX_PINNED_ROLLS} rolls. Unpin one to make room.` },
           { status: 400 }
         );
       }
 
-      const updated = await prisma.roll.update({
-        where: { id },
-        data: { pinOrder: pinnedCount + 1 },
-        select: { pinOrder: true },
-      });
-
-      return NextResponse.json({ pinOrder: updated.pinOrder });
-    }
-
-    if (roll.pinOrder === null) {
-      return NextResponse.json({ pinOrder: null });
-    }
-
-    const remaining = await prisma.roll.findMany({
-      where: { userId, pinOrder: { not: null }, id: { not: id } },
-      orderBy: { pinOrder: "asc" },
-      select: { id: true },
+      const pinOrder = pins.length + 1;
+      await tx.roll.update({ where: { id }, data: { pinOrder } });
+      return NextResponse.json({ pinOrder });
     });
-
-    await prisma.$transaction([
-      prisma.roll.update({ where: { id }, data: { pinOrder: null } }),
-      ...remaining.map((entry, index) =>
-        prisma.roll.update({
-          where: { id: entry.id },
-          data: { pinOrder: index + 1 },
-        })
-      ),
-    ]);
-
-    return NextResponse.json({ pinOrder: null });
   } catch (error) {
     console.error("Pin toggle error", error);
     return NextResponse.json({ error: "Couldn't update the pin." }, { status: 500 });

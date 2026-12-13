@@ -12,7 +12,7 @@ import { cn } from "@/lib/cn";
 const baseControl = cn(
   "w-full bg-surface-inset text-text placeholder:text-text-faint",
   "border border-line rounded-md",
-  "transition-colors duration-[--dur-fast]",
+  "transition-colors duration-(--dur-fast)",
   "hover:border-line-strong",
   "focus:border-accent-line focus:outline-none focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2",
   "disabled:cursor-not-allowed disabled:opacity-50"

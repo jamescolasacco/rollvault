@@ -31,7 +31,7 @@ export function SwitchField({
     <div
       className={cn(
         "flex items-start justify-between gap-4 rounded-lg border border-line bg-surface-inset p-3.5",
-        "transition-colors duration-[--dur-fast]",
+        "transition-colors duration-(--dur-fast)",
         disabled ? "opacity-60" : "hover:border-line-strong",
         className
       )}
@@ -61,7 +61,7 @@ export function SwitchField({
         aria-describedby={descId}
         className={cn(
           "relative mt-0.5 h-6 w-11 shrink-0 rounded-full border border-line",
-          "transition-colors duration-[--dur-base]",
+          "transition-colors duration-(--dur-base)",
           "data-[state=checked]:border-accent-line data-[state=checked]:bg-accent",
           "data-[state=unchecked]:bg-surface-active",
           "disabled:cursor-not-allowed"
@@ -70,7 +70,7 @@ export function SwitchField({
         <SwitchPrimitive.Thumb
           className={cn(
             "block h-4 w-4 translate-x-1 rounded-full bg-text shadow-elev-1",
-            "transition-transform duration-[--dur-base] ease-[cubic-bezier(0.16,1,0.3,1)]",
+            "transition-transform duration-(--dur-base) ease-[cubic-bezier(0.16,1,0.3,1)]",
             "data-[state=checked]:translate-x-6 data-[state=checked]:bg-accent-fg"
           )}
         />

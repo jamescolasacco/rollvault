@@ -19,7 +19,7 @@ export function GalleryHeader({
   return (
     <header
       className={cn(
-        "relative z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-line px-4 sm:h-16 sm:px-6",
+        "relative z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line px-4 sm:h-16 sm:gap-4 sm:px-6",
         className
       )}
     >
@@ -27,7 +27,7 @@ export function GalleryHeader({
         {back ? (
           <Link
             href={back.href}
-            className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-text-faint transition-colors hover:text-text"
+            className="inline-flex min-h-11 min-w-0 items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-text-faint transition-colors hover:text-text"
           >
             <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">{back.label}</span>
@@ -50,14 +50,14 @@ export function GalleryHeader({
         <Link
           href="/"
           aria-label="RollVault home"
-          className="absolute left-1/2 -translate-x-1/2"
+          className="flex min-h-11 shrink-0 items-center"
         >
           <Image
             src="/logo.png"
             alt="RollVault"
             width={96}
             height={24}
-            className="h-4 w-auto opacity-55 transition-opacity hover:opacity-90 sm:h-5"
+            className="h-4 w-auto max-w-[25vw] object-contain opacity-55 transition-opacity hover:opacity-90 sm:h-5"
           />
         </Link>
       )}

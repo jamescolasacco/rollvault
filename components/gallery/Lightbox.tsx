@@ -4,17 +4,16 @@ import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 import { AnimatePresence, motion, useMotionValue } from "framer-motion";
-import Image from "next/image";
+import Image, { getImageProps } from "next/image";
 import { ChevronLeft, ChevronRight, X, ZoomIn, ZoomOut } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { imageSrc } from "@/lib/imageUrl";
 import { fastTransition, softSpring } from "@/lib/motion";
+import { panLimit, swipeStep } from "./navigation";
 import { aspectOf, type GalleryPhoto } from "./types";
 
 const ZOOM_LEVEL = 2.4;
-/** Horizontal drag past this (or fast enough) advances a frame. */
-const SWIPE_DISTANCE = 80;
-const SWIPE_VELOCITY = 400;
+const DISPLAY_SIZES = "(max-width: 640px) 96vw, (max-width: 1280px) 88vw, 1400px";
 
 /**
  * Full-screen photo view.
@@ -33,12 +32,14 @@ export function Lightbox({
   index,
   onIndexChange,
   onClose,
+  returnFocus,
   rollTitle,
 }: {
   photos: GalleryPhoto[];
   index: number | null;
   onIndexChange: (index: number) => void;
   onClose: () => void;
+  returnFocus: React.RefObject<HTMLButtonElement | null>;
   rollTitle: string;
 }) {
   const open = index !== null;
@@ -53,13 +54,29 @@ export function Lightbox({
   }
   const panX = useMotionValue(0);
   const panY = useMotionValue(0);
+  const imageRef = React.useRef<HTMLDivElement>(null);
+  const didDrag = React.useRef(false);
+  const [limits, setLimits] = React.useState({ x: 0, y: 0 });
 
-  // Reset zoom whenever the frame changes or the lightbox closes — carrying a
-  // pan offset across frames leaves the next photo mysteriously off-centre.
-  React.useEffect(() => {
-    panX.set(0);
-    panY.set(0);
-  }, [index, panX, panY]);
+  // Bound dragging to the actual scaled photograph. The long and short
+  // edges can have very different amounts of travel, especially on a phone.
+  React.useLayoutEffect(() => {
+    panX.jump(0);
+    panY.jump(0);
+    const image = imageRef.current;
+    const viewport = image?.parentElement;
+    if (!zoomed || !image || !viewport) return;
+
+    const observer = new ResizeObserver(() => {
+      const x = panLimit(image.clientWidth, viewport.clientWidth, ZOOM_LEVEL);
+      const y = panLimit(image.clientHeight, viewport.clientHeight, ZOOM_LEVEL);
+      panX.jump(Math.max(-x, Math.min(x, panX.get())));
+      panY.jump(Math.max(-y, Math.min(y, panY.get())));
+      setLimits({ x, y });
+    });
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [index, zoomed, panX, panY]);
 
   const goNext = React.useCallback(() => {
     if (index === null) return;
@@ -75,12 +92,26 @@ export function Lightbox({
     if (!open) return;
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "ArrowRight") {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (zoomed && event.shiftKey && event.key.startsWith("Arrow")) {
+        event.preventDefault();
+        const horizontal = event.key === "ArrowLeft" || event.key === "ArrowRight";
+        const delta = event.key === "ArrowLeft" || event.key === "ArrowUp" ? 80 : -80;
+        const position = horizontal ? panX : panY;
+        const limit = horizontal ? limits.x : limits.y;
+        position.set(Math.max(-limit, Math.min(limit, position.get() + delta)));
+      } else if (event.key === "ArrowRight") {
         event.preventDefault();
         goNext();
       } else if (event.key === "ArrowLeft") {
         event.preventDefault();
         goPrev();
+      } else if (event.key === "+" || event.key === "=") {
+        event.preventDefault();
+        setZoomedIndex(index);
+      } else if (event.key === "-" || event.key === "0") {
+        event.preventDefault();
+        setZoomedIndex(null);
       } else if (event.key === " " && !(event.target instanceof HTMLElement && event.target.closest("button, a, input"))) {
         event.preventDefault();
         setZoomedIndex((current) => current === index ? null : index);
@@ -90,17 +121,22 @@ export function Lightbox({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, goNext, goPrev, index]);
+  }, [open, goNext, goPrev, index, zoomed, limits, panX, panY]);
 
-  // Warm the neighbouring frames so arrowing through a roll doesn't stall on
-  // a network round-trip at every step.
+  // Match the responsive URLs used by Next Image. Loading the raw file here
+  // would download a second copy that the viewer could never reuse.
   React.useEffect(() => {
-    if (index === null) return;
-    [index + 1, index - 1].forEach((i) => {
-      const neighbour = photos[(i + photos.length) % photos.length];
-      if (!neighbour) return;
+    if (index === null || photos.length < 2) return;
+    const neighbours = new Set([(index + 1) % photos.length, (index - 1 + photos.length) % photos.length]);
+    neighbours.forEach((i) => {
+      const { props } = getImageProps({
+        src: imageSrc(photos[i], "display"), alt: "", fill: true, sizes: DISPLAY_SIZES,
+      });
       const img = new window.Image();
-      img.src = imageSrc(neighbour, "display");
+      img.fetchPriority = "low";
+      img.sizes = DISPLAY_SIZES;
+      if (props.srcSet) img.srcset = props.srcSet;
+      img.src = props.src;
     });
   }, [index, photos]);
 
@@ -124,34 +160,55 @@ export function Lightbox({
               />
             </DialogPrimitive.Overlay>
 
-            <DialogPrimitive.Content asChild forceMount>
+            <DialogPrimitive.Content
+              asChild
+              forceMount
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                returnFocus.current?.focus({ preventScroll: true });
+                returnFocus.current?.scrollIntoView({ block: "nearest", inline: "center", behavior: "instant" });
+              }}
+            >
               <motion.div
                 data-surface="gallery"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={fastTransition}
-                className="fixed inset-0 z-[201] flex flex-col outline-none"
+                className="fixed inset-0 z-[201] flex flex-col overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] outline-none"
               >
                 <VisuallyHidden asChild>
-                  <DialogPrimitive.Title>
+                  <DialogPrimitive.Title aria-live="polite" aria-atomic="true">
                     {`${rollTitle} — frame ${index + 1} of ${photos.length}`}
                   </DialogPrimitive.Title>
                 </VisuallyHidden>
+                <VisuallyHidden asChild>
+                  <DialogPrimitive.Description>
+                    {photos.length > 1 && "Swipe or use the left and right arrows to change frames. "}
+                    Select the photo or use plus and minus to zoom. Drag or use Shift and the
+                    arrow keys to pan. Press Escape to close.
+                  </DialogPrimitive.Description>
+                </VisuallyHidden>
 
                 {/* Chrome */}
-                <div className="relative z-10 flex shrink-0 items-center justify-between px-4 py-4 sm:px-6">
-                  <span className="font-mono text-xs tracking-[0.16em] text-white/45">
+                <div className="relative z-10 flex shrink-0 items-center justify-between px-3 py-2 sm:px-6">
+                  <span className="font-mono text-xs tracking-[0.12em] text-white/80">
                     {String(index + 1).padStart(2, "0")}
-                    <span className="text-white/25"> / {String(photos.length).padStart(2, "0")}</span>
+                    <span className="text-white/55"> / {String(photos.length).padStart(2, "0")}</span>
                   </span>
 
                   <div className="flex items-center gap-1">
+                    {photos.length > 1 && (
+                      <>
+                        <NavButton side="left" onClick={goPrev} compact />
+                        <NavButton side="right" onClick={goNext} compact />
+                      </>
+                    )}
                     <button
                       type="button"
                       onClick={() => setZoomedIndex((current) => current === index ? null : index)}
                       aria-label={zoomed ? "Zoom out" : "Zoom in"}
-                      className="rounded-md p-2 text-white/50 transition-colors hover:bg-white/10 hover:text-white"
+                      className="grid size-11 place-items-center rounded-md text-white/70 transition-colors hover:bg-white/10 hover:text-white"
                     >
                       {zoomed ? (
                         <ZoomOut className="h-4 w-4" />
@@ -161,7 +218,7 @@ export function Lightbox({
                     </button>
                     <DialogPrimitive.Close
                       aria-label="Close"
-                      className="rounded-md p-2 text-white/50 transition-colors hover:bg-white/10 hover:text-white"
+                      className="grid size-11 place-items-center rounded-md text-white/70 transition-colors hover:bg-white/10 hover:text-white"
                     >
                       <X className="h-4 w-4" />
                     </DialogPrimitive.Close>
@@ -169,7 +226,7 @@ export function Lightbox({
                 </div>
 
                 {/* Stage */}
-                <div className="relative flex min-h-0 flex-1 items-center justify-center px-4 sm:px-16">
+                <div className="relative flex min-h-0 flex-1 px-3 sm:px-16">
                   {photos.length > 1 && (
                     <>
                       <NavButton side="left" onClick={goPrev} />
@@ -177,57 +234,61 @@ export function Lightbox({
                     </>
                   )}
 
-                  <motion.div
-                    key={photo.id}
-                    layoutId={`frame-${photo.id}`}
-                    transition={softSpring}
-                    drag={zoomed ? true : "x"}
-                    dragElastic={zoomed ? 0 : 0.18}
-                    dragMomentum={false}
-                    dragConstraints={zoomed ? undefined : { left: 0, right: 0 }}
-                    style={{ x: panX, y: panY, aspectRatio: String(aspectOf(photo)) }}
-                    onDragEnd={(_event, info) => {
-                      if (zoomed) return;
-                      const { offset, velocity } = info;
-                      if (offset.x < -SWIPE_DISTANCE || velocity.x < -SWIPE_VELOCITY) {
-                        goNext();
-                      } else if (offset.x > SWIPE_DISTANCE || velocity.x > SWIPE_VELOCITY) {
-                        goPrev();
-                      }
-                    }}
-                    onDoubleClick={() => setZoomedIndex((current) => current === index ? null : index)}
-                    animate={{ scale: zoomed ? ZOOM_LEVEL : 1 }}
-                    className={cn(
-                      "relative max-h-full max-w-full select-none overflow-hidden",
-                      "rounded-sm shadow-[0_30px_90px_-20px_rgba(0,0,0,0.9)]",
-                      zoomed ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in",
-                      // Constrain by both axes so tall and wide frames each fill
-                      // the stage without overflowing it.
-                      "h-auto w-auto"
-                    )}
-                  >
-                    <Image
-                      src={imageSrc(photo, zoomed ? "full" : "display")}
-                      alt={photo.caption || `Frame ${index + 1} of ${rollTitle}`}
-                      width={photo.width ?? 1400}
-                      height={photo.height ?? 933}
-                      // Capped at the display derivative's own long edge:
-                      // asking for 1920/2400 here only made Next generate a
-                      // larger variant of a 1400px source.
-                      sizes="(max-width: 640px) 96vw, (max-width: 1280px) 88vw, 1400px"
-                      priority
-                      draggable={false}
-                      className="max-h-[inherit] w-auto max-w-full object-contain"
-                      style={{ maxHeight: "100%", width: "auto" }}
-                      {...(photo.blurDataUrl
-                        ? { placeholder: "blur" as const, blurDataURL: photo.blurDataUrl }
-                        : {})}
-                    />
-                  </motion.div>
+                  <div className={cn("flex min-w-0 flex-1 items-center justify-center [container-type:size]", zoomed && "overflow-hidden")}>
+                    <motion.div
+                      ref={imageRef}
+                      key={photo.id}
+                      layoutId={`frame-${photo.id}`}
+                      transition={softSpring}
+                      drag={zoomed ? true : photos.length > 1 && "x"}
+                      dragElastic={zoomed ? 0 : 0.18}
+                      dragMomentum={false}
+                      dragConstraints={zoomed
+                        ? { left: -limits.x, right: limits.x, top: -limits.y, bottom: limits.y }
+                        : { left: 0, right: 0 }}
+                      style={{
+                        x: panX, y: panY,
+                        aspectRatio: String(aspectOf(photo)),
+                        width: `min(100cqw, ${100 * aspectOf(photo)}cqh)`,
+                      }}
+                      onPointerDownCapture={() => { didDrag.current = false; }}
+                      onDragStart={() => { didDrag.current = true; }}
+                      onDragEnd={(_event, info) => {
+                        if (zoomed) return;
+                        const step = swipeStep(info.offset, info.velocity.x);
+                        if (step === 1) goNext();
+                        if (step === -1) goPrev();
+                      }}
+                      onClick={(event) => {
+                        if (didDrag.current || event.detail > 1) return;
+                        setZoomedIndex(zoomed ? null : index);
+                      }}
+                      animate={{ scale: zoomed ? ZOOM_LEVEL : 1 }}
+                      className={cn(
+                        "relative max-h-full w-full touch-none select-none overflow-hidden",
+                        "rounded-sm shadow-[0_30px_90px_-20px_rgba(0,0,0,0.9)]",
+                        zoomed ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in"
+                      )}
+                    >
+                      <Image
+                        src={imageSrc(photo, zoomed ? "full" : "display")}
+                        alt={photo.caption || `Frame ${index + 1} of ${rollTitle}`}
+                        fill
+                        unoptimized={zoomed}
+                        sizes={DISPLAY_SIZES}
+                        priority
+                        draggable={false}
+                        className="object-contain"
+                        {...(photo.blurDataUrl
+                          ? { placeholder: "blur" as const, blurDataURL: photo.blurDataUrl }
+                          : {})}
+                      />
+                    </motion.div>
+                  </div>
                 </div>
 
                 {/* Caption */}
-                <div className="relative z-10 flex min-h-[4.5rem] shrink-0 items-start justify-center px-6 py-5">
+                <div className="relative z-10 flex max-h-[25dvh] min-h-12 shrink-0 items-start justify-center overflow-y-auto px-6 py-3 sm:min-h-16">
                   <AnimatePresence mode="wait">
                     {photo.caption ? (
                       <motion.p
@@ -236,7 +297,7 @@ export function Lightbox({
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0 }}
                         transition={fastTransition}
-                        className="max-w-2xl text-center font-serif text-sm italic text-white/55 sm:text-base"
+                        className="max-w-2xl text-center font-serif text-sm italic text-white/70 [overflow-wrap:anywhere] sm:text-base"
                       >
                         {photo.caption}
                       </motion.p>
@@ -255,9 +316,11 @@ export function Lightbox({
 function NavButton({
   side,
   onClick,
+  compact,
 }: {
   side: "left" | "right";
   onClick: () => void;
+  compact?: boolean;
 }) {
   const Icon = side === "left" ? ChevronLeft : ChevronRight;
   return (
@@ -266,12 +329,13 @@ function NavButton({
       onClick={onClick}
       aria-label={side === "left" ? "Previous frame" : "Next frame"}
       className={cn(
-        "absolute top-1/2 z-20 hidden -translate-y-1/2 rounded-full p-3 sm:block",
-        "text-white/40 transition-colors hover:bg-white/10 hover:text-white",
-        side === "left" ? "left-2" : "right-2"
+        "rounded-full text-white/65 transition-colors hover:bg-white/10 hover:text-white",
+        compact
+          ? "grid size-11 place-items-center sm:hidden"
+          : cn("absolute top-1/2 z-20 hidden -translate-y-1/2 p-3 sm:block", side === "left" ? "left-2" : "right-2")
       )}
     >
-      <Icon className="h-6 w-6" />
+      <Icon className={compact ? "size-5" : "size-6"} />
     </button>
   );
 }

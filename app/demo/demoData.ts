@@ -26,8 +26,8 @@ export const DEMO_FRAMES: GalleryPhoto[] = [1, 2, 3, 4, 5].map((n) => ({
   url: `/demo/${n}.webp`,
   displayUrl: `/demo/${n}.webp`,
   thumbUrl: `/demo/${n}.webp`,
-  width: 1200,
-  height: 800,
+  width: 2400,
+  height: 1600,
   blurDataUrl: null,
   caption: CAPTIONS[n] ?? null,
 }));

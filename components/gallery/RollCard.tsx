@@ -45,7 +45,7 @@ export function RollCard({
         "group relative block overflow-hidden rounded-sm",
         "bg-[#110e0c] ring-1 ring-white/[0.06]",
         "shadow-[0_16px_40px_-20px_rgba(0,0,0,0.9)]",
-        "transition-all duration-[--dur-base]",
+        "transition-all duration-(--dur-base)",
         "hover:ring-white/[0.14] hover:shadow-[0_20px_50px_-18px_rgba(0,0,0,0.95)]",
         pinned && "ring-pin/25 hover:ring-pin/40"
       )}
@@ -71,7 +71,7 @@ export function RollCard({
               fill
               sizes="(max-width: 640px) 96px, 144px"
               priority={priority}
-              className="object-cover transition-transform duration-[--dur-slower] ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.04]"
+              className="object-cover transition-transform duration-(--dur-slower) ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.04]"
               {...(blur ? { placeholder: "blur" as const, blurDataURL: blur } : {})}
             />
           ) : (
@@ -95,7 +95,7 @@ export function RollCard({
 
         <span
           aria-hidden
-          className="hidden shrink-0 pr-2 font-mono text-[11px] tracking-[0.12em] text-text-faint opacity-0 transition-all duration-[--dur-base] group-hover:translate-x-0 group-hover:opacity-100 sm:block sm:-translate-x-2"
+          className="hidden shrink-0 pr-2 font-mono text-[11px] tracking-[0.12em] text-text-faint opacity-0 transition-all duration-(--dur-base) group-hover:translate-x-0 group-hover:opacity-100 sm:block sm:-translate-x-2"
         >
           VIEW →
         </span>

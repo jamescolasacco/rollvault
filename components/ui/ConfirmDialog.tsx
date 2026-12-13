@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useDialogFocus } from "@/components/ui/useDialogFocus";
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertTriangle } from "lucide-react";
@@ -43,6 +44,7 @@ export function ConfirmDialog({
   onConfirm,
   tone = "critical",
 }: ConfirmDialogProps) {
+  const focus = useDialogFocus();
   const [busy, setBusy] = React.useState(false);
 
   const handleConfirm = async () => {
@@ -75,7 +77,7 @@ export function ConfirmDialog({
               />
             </AlertDialogPrimitive.Overlay>
 
-            <AlertDialogPrimitive.Content asChild forceMount>
+            <AlertDialogPrimitive.Content {...focus} asChild forceMount>
               <motion.div
                 initial={{ opacity: 0, scale: 0.97, y: 8 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -84,7 +86,7 @@ export function ConfirmDialog({
                 className={cn(
                   "fixed left-1/2 top-1/2 z-[111] w-[calc(100vw-2rem)] max-w-md",
                   "-translate-x-1/2 -translate-y-1/2",
-                  "rounded-xl border border-line bg-surface-overlay p-6 shadow-elev-4"
+                  "max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface-overlay p-4 [overflow-wrap:anywhere] shadow-elev-4 sm:p-6"
                 )}
               >
                 <div className="flex gap-4">

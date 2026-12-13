@@ -1,5 +1,5 @@
 import sharp from "sharp";
-import { mkdir, unlink } from "fs/promises";
+import { mkdir, realpath, unlink } from "fs/promises";
 import { basename, dirname, join, normalize, sep } from "path";
 import { randomUUID } from "crypto";
 
@@ -22,20 +22,6 @@ const DISPLAY_EDGE = 1400;
 const THUMB_EDGE = 400;
 /** LQIP long edge. Small enough that the base64 stays well under 1KB. */
 const LQIP_EDGE = 16;
-
-export const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024;
-export const MAX_FILES_PER_UPLOAD = 50;
-
-export const ALLOWED_IMAGE_MIME_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-  "image/heic",
-  "image/heif",
-  "image/tiff",
-  "image/avif",
-]);
 
 export interface ProcessedImage {
   url: string;
@@ -71,7 +57,22 @@ export async function processImage(
   await mkdir(dir, { recursive: true });
 
   const names = derivativePaths(base);
-  const upright = sharp(buffer, { failOn: "none" }).rotate();
+  try {
+    return await renderDerivatives(buffer, names, dir);
+  } catch (error) {
+    // A failed later resize or disk write must not leave partial images behind.
+    await deleteImageFiles(`/uploads/${names.full}`);
+    throw error;
+  }
+}
+
+async function renderDerivatives(
+  buffer: Buffer,
+  names: ReturnType<typeof derivativePaths>,
+  dir: string
+): Promise<ProcessedImage> {
+  // Reject incomplete scans instead of silently storing damaged frames.
+  const upright = sharp(buffer, { failOn: "truncated" }).rotate();
 
   const fullInfo = await upright
     .clone()
@@ -124,10 +125,19 @@ export async function deleteImageFiles(url: string | null | undefined) {
   // Legacy custom covers live at /uploads/covers/<file>, so a nested path has
   // to be tolerated. Resolve it and confirm containment rather than trusting
   // the shape of the string.
-  const dir = join(UPLOAD_DIR, dirname(relative));
-  const resolvedDir = normalize(dir);
-  if (resolvedDir !== UPLOAD_DIR && !resolvedDir.startsWith(UPLOAD_DIR + sep)) {
-    return;
+  let resolvedDir = normalize(join(UPLOAD_DIR, dirname(relative)));
+  if (resolvedDir !== UPLOAD_DIR) {
+    if (!resolvedDir.startsWith(UPLOAD_DIR + sep)) return;
+    try {
+      const [root, nested] = await Promise.all([realpath(UPLOAD_DIR), realpath(resolvedDir)]);
+      if (!nested.startsWith(root + sep)) return;
+      resolvedDir = nested;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        console.error("Image cleanup failed", error);
+      }
+      return;
+    }
   }
 
   const fileName = basename(relative);
@@ -141,24 +151,18 @@ export async function deleteImageFiles(url: string | null | undefined) {
       async (name) => {
         try {
           await unlink(join(resolvedDir, name));
-        } catch {
-          // Already gone, or never existed for legacy rows. Not an error.
+        } catch (error) {
+          // Some legacy rows have no derivatives. Report other storage errors
+          // without failing a request whose database changes already committed.
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+            console.error("Image cleanup failed", error);
+          }
         }
       }
     )
   );
 }
 
-/** Validate an incoming file before any disk work happens. */
-export function validateUploadFile(file: File): string | null {
-  if (!file || !file.type || !ALLOWED_IMAGE_MIME_TYPES.has(file.type)) {
-    return "Unsupported file type.";
-  }
-  if (file.size > MAX_FILE_SIZE_BYTES) {
-    return `File must be ${MAX_FILE_SIZE_BYTES / (1024 * 1024)}MB or less.`;
-  }
-  return null;
-}
-
 // Re-exported so server code has one import site for both.
+export { validateUploadFile, ALLOWED_IMAGE_MIME_TYPES, MAX_FILE_SIZE_BYTES } from "./uploadLimits";
 export { imageSrc, type ImageSource } from "./imageUrl";

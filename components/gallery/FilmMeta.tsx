@@ -49,7 +49,7 @@ export function FilmMeta({
       )}
     >
       {shown.map((entry, i) => (
-        <div key={entry.label} className="flex items-center gap-1.5">
+        <div key={entry.label} className="flex min-w-0 items-center gap-1.5 [overflow-wrap:anywhere]">
           {i > 0 && (
             <span aria-hidden className="text-text-faint/40">
               ·

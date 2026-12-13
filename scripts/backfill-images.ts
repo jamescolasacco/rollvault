@@ -14,24 +14,15 @@
 
 import { PrismaClient } from "@prisma/client";
 import sharp from "sharp";
-import { readFile, access } from "fs/promises";
+import { readFile } from "fs/promises";
 import { join, basename } from "path";
+import { UPLOAD_DIR, derivativePaths } from "../lib/images";
 
 const prisma = new PrismaClient();
 
-const UPLOAD_DIR = join(process.cwd(), "public", "uploads");
 const DISPLAY_EDGE = 1400;
 const THUMB_EDGE = 400;
 const LQIP_EDGE = 16;
-
-async function exists(path: string) {
-  try {
-    await access(path);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 async function main() {
   const force = process.argv.includes("--force");
@@ -63,7 +54,8 @@ async function main() {
   let failed = 0;
 
   for (const photo of photos) {
-    if (!photo.url.startsWith("/uploads/")) {
+    // Do not flatten an unknown nested path onto an unrelated upload.
+    if (!/^\/uploads\/[^/\\]+\.[a-z0-9]+$/i.test(photo.url)) {
       skipped += 1;
       continue;
     }
@@ -71,22 +63,15 @@ async function main() {
     const fileName = basename(photo.url);
     const sourcePath = join(UPLOAD_DIR, fileName);
 
-    if (!(await exists(sourcePath))) {
-      console.warn(`  missing file, skipping: ${fileName}`);
-      skipped += 1;
-      continue;
-    }
-
     try {
       const buffer = await readFile(sourcePath);
       // Already-stored files were written post-rotation, but .rotate() is a
       // no-op on an image with no orientation tag, so it is safe either way.
-      const source = sharp(buffer, { failOn: "none" }).rotate();
+      const source = sharp(buffer, { failOn: "truncated" }).rotate();
       const metadata = await source.metadata();
 
       const base = fileName.replace(/\.[^.]+$/, "");
-      const displayName = `${base}_d.webp`;
-      const thumbName = `${base}_t.webp`;
+      const { display: displayName, thumb: thumbName } = derivativePaths(base);
 
       await source
         .clone()
@@ -107,12 +92,12 @@ async function main() {
         .toBuffer();
 
       await prisma.photo.update({
-        where: { id: photo.id },
+        where: { id: photo.id, url: photo.url },
         data: {
           displayUrl: `/uploads/${displayName}`,
           thumbUrl: `/uploads/${thumbName}`,
-          width: metadata.width ?? null,
-          height: metadata.height ?? null,
+          width: metadata.autoOrient.width,
+          height: metadata.autoOrient.height,
           blurDataUrl: `data:image/webp;base64,${lqip.toString("base64")}`,
         },
       });
@@ -128,6 +113,7 @@ async function main() {
   console.log(
     `\nDone. ${done} backfilled, ${skipped} skipped, ${failed} failed.`
   );
+  if (failed) process.exitCode = 1;
 }
 
 main()

@@ -52,7 +52,7 @@ export function VaultNav({
   return (
     <>
       <header className="sticky top-0 z-40 border-b border-line bg-surface/85 backdrop-blur-md">
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-4 px-4 sm:px-6">
+        <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-2 px-4 sm:px-5 md:gap-4 md:px-6">
           <Link href="/" aria-label="RollVault home" className="shrink-0">
             <Image
               src="/logo.png"
@@ -60,14 +60,14 @@ export function VaultNav({
               width={128}
               height={32}
               priority
-              className="h-6 w-auto opacity-85 transition-opacity hover:opacity-100"
+              className="h-6 w-auto sm:h-5 md:h-6 opacity-85 transition-opacity hover:opacity-100"
             />
           </Link>
 
-          <div className="mx-1 hidden h-4 w-px bg-line sm:block" />
+          <div className="mx-1 hidden h-4 w-px bg-line md:block" />
 
           {/* Desktop destinations */}
-          <nav className="hidden flex-1 items-center gap-1 sm:flex">
+          <nav aria-label="Vault sections" className="hidden flex-1 items-center gap-1 sm:flex">
             {ITEMS.map((item) => {
               const active = activeHref === item.href;
               return (
@@ -76,7 +76,7 @@ export function VaultNav({
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "relative rounded-md px-3 py-2 text-sm transition-colors duration-[--dur-fast]",
+                    "relative rounded-md px-2 md:px-3 py-2 text-sm transition-colors duration-(--dur-fast)",
                     active ? "text-text" : "text-text-subtle hover:text-text"
                   )}
                 >
@@ -100,12 +100,13 @@ export function VaultNav({
               type="button"
               onClick={onOpenPalette}
               aria-label="Search your vault"
+              aria-keyshortcuts="Meta+k Control+k"
               className={cn(
-                "inline-flex items-center gap-2 rounded-md border border-line px-2.5 py-1.5",
+                "inline-flex h-10 min-w-10 items-center justify-center gap-2 rounded-md border border-line px-2.5 sm:h-8",
                 "text-text-faint transition-colors hover:border-line-strong hover:text-text-muted"
               )}
             >
-              <Search className="h-3.5 w-3.5" />
+              <Search className="h-4 w-4" />
               <span className="hidden font-mono text-[11px] tracking-[0.1em] lg:inline">
                 ⌘K
               </span>
@@ -114,7 +115,7 @@ export function VaultNav({
             <Link
               href={`/u/${username}`}
               target="_blank"
-              className="hidden rounded-md px-2.5 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] text-text-faint transition-colors hover:text-text md:inline-block"
+              className="hidden max-w-32 truncate rounded-md px-2.5 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] text-text-faint transition-colors hover:text-text min-[860px]:inline-block lg:max-w-44"
             >
               @{username}
             </Link>

@@ -15,7 +15,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: "Email verification required." }, { status: 403 });
     }
 
-    const { password, code } = await req.json();
+    const { password, code } = (await req.json().catch(() => null)) ?? {};
     if (typeof password !== "string" || typeof code !== "string") {
       return NextResponse.json(
         { message: "Password and current authenticator code are required." },
@@ -54,14 +54,20 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: "Invalid authenticator code." }, { status: 400 });
     }
 
-    await prisma.user.update({
-      where: { id: user.id },
+    const result = await prisma.user.updateMany({
+      where: { id: user.id, totpEnabled: true, totpSecret: user.totpSecret, password: user.password },
       data: {
         totpEnabled: false,
         totpSecret: null,
         totpPendingSecret: null,
       },
     });
+    if (!result.count) {
+      return NextResponse.json(
+        { message: "Account settings changed. Refresh the page and try again." },
+        { status: 409 }
+      );
+    }
 
     return NextResponse.json({ message: "Authenticator app disabled." });
   } catch (error) {

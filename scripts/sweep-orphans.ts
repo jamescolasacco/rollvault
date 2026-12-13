@@ -4,6 +4,9 @@
  *   npx tsx scripts/sweep-orphans.ts          # report only
  *   npx tsx scripts/sweep-orphans.ts --delete # actually remove them
  *
+ * Files written in the last hour are left for the next sweep. Uploads and
+ * backfills finish writing files before committing their database rows.
+ *
  * IMPORTANT: this script must know about every kind of file the pipeline
  * writes. It previously compared filenames against Photo.url alone, so once
  * uploads began producing _d and _t derivatives it classified all of them as
@@ -15,11 +18,12 @@
  */
 
 import { PrismaClient } from "@prisma/client";
-import { readdir, unlink, stat } from "fs/promises";
+import { readdir, unlink, lstat } from "fs/promises";
 import { basename, join } from "path";
 
 const prisma = new PrismaClient();
 const UPLOAD_DIR = join(process.cwd(), "public", "uploads");
+const GRACE_MS = 60 * 60 * 1000;
 
 /** Every derivative that a single stored URL legitimately owns. */
 function derivativesOf(url: string): string[] {
@@ -30,22 +34,28 @@ function derivativesOf(url: string): string[] {
 
 async function main() {
   const shouldDelete = process.argv.includes("--delete");
+  const cutoff = Date.now() - GRACE_MS;
 
   let files: string[];
   try {
     files = await readdir(UPLOAD_DIR);
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     console.log("No uploads directory. Nothing to sweep.");
     return;
   }
 
-  const [photos, rolls] = await Promise.all([
+  const [photos, rolls, users] = await prisma.$transaction([
     prisma.photo.findMany({
       select: { url: true, displayUrl: true, thumbUrl: true },
     }),
     prisma.roll.findMany({
       where: { coverImage: { not: null } },
       select: { coverImage: true },
+    }),
+    prisma.user.findMany({
+      where: { avatar: { startsWith: "/uploads/" } },
+      select: { avatar: true },
     }),
   ]);
 
@@ -60,25 +70,35 @@ async function main() {
       derivativesOf(roll.coverImage).forEach((name) => keep.add(name));
     }
   }
+  for (const user of users) {
+    if (user.avatar) derivativesOf(user.avatar).forEach((name) => keep.add(name));
+  }
 
   const orphans: string[] = [];
   let bytes = 0;
+  let recent = 0;
 
   for (const file of files) {
-    if (file === ".gitkeep" || file === ".DS_Store") continue;
+    if (file.startsWith(".") || keep.has(file)) continue;
 
     const path = join(UPLOAD_DIR, file);
-    const info = await stat(path).catch(() => null);
+    const info = await lstat(path).catch((error) => {
+      if (error.code !== "ENOENT") throw error;
+      return null;
+    });
     if (!info?.isFile()) continue; // leave the legacy covers/ directory alone
 
-    if (!keep.has(file)) {
-      orphans.push(file);
-      bytes += info.size;
+    if (info.mtimeMs >= cutoff) {
+      recent++;
+      continue;
     }
+    orphans.push(file);
+    bytes += info.size;
   }
 
+  if (recent) console.log(`Skipping ${recent} file(s) modified in the past hour.`);
   if (orphans.length === 0) {
-    console.log(`No orphans. ${keep.size} referenced filenames, all accounted for.`);
+    console.log("No orphaned files eligible for deletion.");
     return;
   }
 
@@ -95,9 +115,14 @@ async function main() {
   let deleted = 0;
   for (const file of orphans) {
     try {
-      await unlink(join(UPLOAD_DIR, file));
+      const path = join(UPLOAD_DIR, file);
+      const info = await lstat(path);
+      if (!info.isFile() || info.mtimeMs >= cutoff) continue;
+      await unlink(path);
       deleted += 1;
     } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      process.exitCode = 1;
       console.error(`Failed to delete ${file}`, error);
     }
   }

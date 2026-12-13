@@ -3,6 +3,7 @@
 import * as React from "react";
 import { motion } from "framer-motion";
 import Image from "next/image";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { imageSrc } from "@/lib/imageUrl";
 import { softSpring } from "@/lib/motion";
@@ -21,16 +22,20 @@ export function FilmStrip({
   photos,
   onOpen,
   activeIndex,
+  activeFrame,
+  lightboxOpen,
   onActiveIndexChange,
 }: {
   photos: GalleryPhoto[];
   onOpen: (index: number) => void;
   activeIndex: number;
+  activeFrame: React.RefObject<HTMLButtonElement | null>;
+  lightboxOpen: boolean;
   onActiveIndexChange: (index: number) => void;
 }) {
   const scrollerRef = React.useRef<HTMLDivElement>(null);
   const frameRefs = React.useRef<(HTMLDivElement | null)[]>([]);
-  const [edges, setEdges] = React.useState({ start: false, end: true });
+  const [edges, setEdges] = React.useState({ start: false, end: photos.length > 1 });
 
   /**
    * Frame height is measured rather than expressed in vh.
@@ -52,9 +57,9 @@ export function FilmStrip({
     const scroller = scrollerRef.current;
     if (!scroller) return;
 
-    // Label (~22px) + its margin, caption row (32px) + margin, and the
+    // Label + its margin, caption row (40px) + margin, and the
     // vertical padding on the frame column.
-    const CHROME = 78;
+    const CHROME = 88;
 
     const measure = () => {
       const available = scroller.clientHeight - CHROME;
@@ -95,7 +100,7 @@ export function FilmStrip({
   );
 
   /** Centre a frame in the viewport. */
-  const scrollToIndex = React.useCallback((index: number) => {
+  const scrollToIndex = React.useCallback((index: number, behavior: ScrollBehavior = "auto") => {
     const scroller = scrollerRef.current;
     const frame = frameRefs.current[index];
     if (!scroller || !frame) return;
@@ -103,7 +108,8 @@ export function FilmStrip({
     scroller.scrollTo({
       left:
         frame.offsetLeft - (scroller.clientWidth - frame.clientWidth) / 2,
-      behavior: "smooth",
+      // "auto" follows CSS, including the user's reduced motion preference.
+      behavior,
     });
   }, []);
 
@@ -126,18 +132,25 @@ export function FilmStrip({
       }
     });
 
-    onActiveIndexChange(nearest);
-    setEdges({
-      start: scroller.scrollLeft > 8,
-      end: scroller.scrollLeft < scroller.scrollWidth - scroller.clientWidth - 8,
-    });
-  }, [onActiveIndexChange]);
+    if (!lightboxOpen) onActiveIndexChange(nearest);
+    const start = scroller.scrollLeft > 2;
+    const end = scroller.scrollLeft < scroller.scrollWidth - scroller.clientWidth - 2;
+    setEdges((prev) => prev.start === start && prev.end === end ? prev : { start, end });
+  }, [onActiveIndexChange, lightboxOpen]);
 
-  // Re-scan once the stage has been measured. Running only on mount scanned
-  // zero-width frames and reported the wrong active index.
-  React.useEffect(() => {
-    if (stage) handleScroll();
-  }, [stage, handleScroll]);
+  // Keep the same photograph centred on rotation and while browsing the
+  // lightbox. Ordinary scroll updates must never snap a touch drag mid-gesture.
+  const recenter = React.useEffectEvent(() => scrollToIndex(activeIndex, "instant"));
+  React.useLayoutEffect(() => {
+    if (stage) recenter();
+  }, [stage]);
+  React.useLayoutEffect(() => {
+    if (lightboxOpen) scrollToIndex(activeIndex, "instant");
+    else if (scrollerRef.current?.contains(document.activeElement)) {
+      // A trackpad scroll after keyboard navigation should move focus too.
+      activeFrame.current?.focus({ preventScroll: true });
+    }
+  }, [lightboxOpen, activeIndex, activeFrame, scrollToIndex]);
 
   /**
    * Spacers are half the leading/trailing frame's own width, so the first and
@@ -152,56 +165,75 @@ export function FilmStrip({
   };
 
   /**
-   * Translate vertical wheel movement to horizontal scroll.
-   *
-   * Registered non-passively because it calls preventDefault; React's onWheel
-   * is passive by default and would log a warning while doing nothing. Trackpad
-   * users producing genuine horizontal deltas are left alone.
+   * A wheel notch is much shorter than the distance between snap points.
+   * Step a frame per gesture so the browser doesn't immediately snap back.
+   * Horizontal trackpads and pages needing vertical scroll stay native.
    */
+  const step = React.useEffectEvent((direction: number) => {
+    scrollToIndex(Math.min(photos.length - 1, Math.max(0, activeIndex + direction)));
+  });
   React.useEffect(() => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
 
+    let lastWheel = -Infinity;
+    let direction = 0;
     const onWheel = (event: WheelEvent) => {
-      if (event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      const page = scroller.closest("main");
+      if (page && page.scrollHeight > page.clientHeight + 1) return;
       event.preventDefault();
-      scroller.scrollLeft += event.deltaY;
+      const nextDirection = Math.sign(event.deltaY);
+      if (nextDirection !== direction || event.timeStamp - lastWheel > 150) {
+        step(nextDirection);
+      }
+      lastWheel = event.timeStamp;
+      direction = nextDirection;
     };
 
     scroller.addEventListener("wheel", onWheel, { passive: false });
     return () => scroller.removeEventListener("wheel", onWheel);
   }, []);
 
-  const onKeyDown = (event: React.KeyboardEvent) => {
-    if (event.key === "ArrowRight") {
+  React.useEffect(() => {
+    if (lightboxOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const scroller = scrollerRef.current;
+      const focused = document.activeElement;
+      const inStrip = scroller?.parentElement?.contains(focused);
+      if (!inStrip && focused !== document.body && focused !== scroller?.closest("main")) return;
+      let next: number;
+      if (event.key === "ArrowRight") next = Math.min(activeIndex + 1, photos.length - 1);
+      else if (event.key === "ArrowLeft") next = Math.max(activeIndex - 1, 0);
+      else if (event.key === "Home" && inStrip) next = 0;
+      else if (event.key === "End" && inStrip) next = photos.length - 1;
+      else return;
       event.preventDefault();
-      scrollToIndex(Math.min(activeIndex + 1, photos.length - 1));
-    } else if (event.key === "ArrowLeft") {
-      event.preventDefault();
-      scrollToIndex(Math.max(activeIndex - 1, 0));
-    } else if (event.key === "Home") {
-      event.preventDefault();
-      scrollToIndex(0);
-    } else if (event.key === "End") {
-      event.preventDefault();
-      scrollToIndex(photos.length - 1);
-    }
-  };
+      // Enter should always open the photograph the arrow key just selected.
+      const frame = frameRefs.current[next];
+      frame?.querySelector("button")?.focus({ preventScroll: true });
+      frame?.scrollIntoView({ block: "nearest", inline: "center", behavior: "instant" });
+      onActiveIndexChange(next);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [lightboxOpen, activeIndex, photos.length, onActiveIndexChange]);
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    <div className="relative flex min-h-[22rem] flex-1 flex-col">
       {/* Edge fades hint at content beyond the viewport without a scrollbar. */}
       <div
         aria-hidden
         className={cn(
-          "pointer-events-none absolute inset-y-0 left-0 z-10 w-16 bg-gradient-to-r from-surface to-transparent transition-opacity duration-[--dur-base] sm:w-24",
+          "pointer-events-none absolute inset-y-0 left-0 z-10 w-[6vw] max-w-24 bg-gradient-to-r from-surface to-transparent transition-opacity duration-(--dur-base)",
           edges.start ? "opacity-100" : "opacity-0"
         )}
       />
       <div
         aria-hidden
         className={cn(
-          "pointer-events-none absolute inset-y-0 right-0 z-10 w-16 bg-gradient-to-l from-surface to-transparent transition-opacity duration-[--dur-base] sm:w-24",
+          "pointer-events-none absolute inset-y-0 right-0 z-10 w-[6vw] max-w-24 bg-gradient-to-l from-surface to-transparent transition-opacity duration-(--dur-base)",
           edges.end ? "opacity-100" : "opacity-0"
         )}
       />
@@ -209,14 +241,11 @@ export function FilmStrip({
       <div
         ref={scrollerRef}
         onScroll={handleScroll}
-        onKeyDown={onKeyDown}
-        tabIndex={0}
         role="region"
         aria-label="Film strip — use arrow keys to move between frames"
         className={cn(
-          "strip-scroll scrollbar-none flex min-h-0 flex-1 items-center gap-6 overflow-x-auto overflow-y-hidden",
-          "snap-x snap-mandatory scroll-smooth outline-none sm:gap-12",
-          "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
+          "strip-scroll scrollbar-none relative flex min-h-0 flex-1 items-center overflow-x-auto overflow-y-hidden",
+          "snap-x snap-mandatory"
         )}
       >
         {/* Spacers let the first and last frames reach the centre. */}
@@ -234,8 +263,11 @@ export function FilmStrip({
               key={photo.id}
               ref={(el) => {
                 frameRefs.current[i] = el;
+                // The motion button's external ref is only attached at mount.
+                // Resolve it via the column when the active frame changes.
+                if (activeIndex === i) activeFrame.current = el?.querySelector("button") ?? null;
               }}
-              className="flex shrink-0 snap-center flex-col items-center py-1"
+              className={cn("flex shrink-0 snap-center flex-col items-center py-1", i > 0 && "ml-6 sm:ml-12")}
             >
               <span className="mb-2 self-start font-mono text-[10px] tracking-[0.18em] text-text-faint sm:text-[11px]">
                 FRAME {String(i + 1).padStart(2, "0")}
@@ -243,13 +275,18 @@ export function FilmStrip({
 
               <motion.button
                 type="button"
+                tabIndex={activeIndex === i ? 0 : -1}
+                aria-haspopup="dialog"
                 onClick={() => onOpen(i)}
                 layoutId={`frame-${photo.id}`}
                 transition={softSpring}
                 whileHover={{ scale: 1.012 }}
                 whileTap={{ scale: 0.995 }}
-                aria-label={`Open frame ${i + 1}${photo.caption ? `: ${photo.caption}` : ""} full screen`}
-                style={frameBox(ratio)}
+                aria-label={`Open frame ${i + 1} full screen${photo.caption ? ` — ${photo.caption}` : ""}`}
+                style={frameBox(ratio) ?? {
+                  width: `min(88vw, ${ratio * 40}dvh)`,
+                  aspectRatio: String(ratio),
+                }}
                 // No manual hiding while the lightbox is open: when two
                 // elements share a layoutId, Framer Motion nominates the newest
                 // as lead and drives the other to opacity 0 itself. An explicit
@@ -258,7 +295,7 @@ export function FilmStrip({
                   "relative block shrink-0 cursor-zoom-in overflow-hidden rounded-sm",
                   "bg-surface-inset ring-1 ring-line",
                   "shadow-[0_24px_60px_-24px_rgba(0,0,0,0.9)]",
-                  "transition-shadow duration-[--dur-base] hover:ring-line-strong"
+                  "transition-shadow duration-(--dur-base) hover:ring-line-strong"
                 )}
               >
                 <Image
@@ -267,7 +304,7 @@ export function FilmStrip({
                   fill
                   sizes="(max-width: 640px) 88vw, 60vw"
                   priority={i < 2}
-                  className="object-cover"
+                  className="object-contain"
                   {...(photo.blurDataUrl
                     ? { placeholder: "blur" as const, blurDataURL: photo.blurDataUrl }
                     : {})}
@@ -275,8 +312,8 @@ export function FilmStrip({
               </motion.button>
 
               <div
-                className="mt-3 h-8 shrink-0 px-1"
-                style={{ width: frameBox(ratio)?.width }}
+                className="mt-3 h-10 shrink-0 px-1 [overflow-wrap:anywhere]"
+                style={{ width: frameBox(ratio)?.width ?? `min(88vw, ${ratio * 40}dvh)` }}
               >
                 {photo.caption && (
                   <p className="line-clamp-2 text-center font-serif text-xs italic text-text-subtle sm:text-sm">
@@ -297,15 +334,15 @@ export function FilmStrip({
 
       {/* Position indicator. A progress line rather than dots, because a
           36-frame roll would produce 36 unreadable dots. */}
-      <div className="flex shrink-0 items-center justify-center gap-4 px-6 pb-6 pt-2">
+      <div className="flex shrink-0 items-center justify-center gap-3 px-4 pb-5 pt-2 sm:gap-4">
         <button
           type="button"
           onClick={() => scrollToIndex(Math.max(activeIndex - 1, 0))}
           disabled={activeIndex === 0}
           aria-label="Previous frame"
-          className="grid size-10 place-items-center rounded text-text-faint transition-colors hover:text-text disabled:opacity-30"
+          className="grid size-11 shrink-0 place-items-center rounded-full text-text-muted transition-colors enabled:hover:bg-surface-hover enabled:hover:text-text disabled:opacity-30"
         >
-          <span aria-hidden>‹</span>
+          <ChevronLeft className="size-5" aria-hidden />
         </button>
 
         <div className="relative h-px w-32 overflow-hidden bg-line-strong sm:w-48">
@@ -318,7 +355,7 @@ export function FilmStrip({
           />
         </div>
 
-        <span className="font-mono text-[11px] tracking-[0.16em] text-text-faint tabular-nums">
+        <span aria-live="polite" aria-atomic="true" className="shrink-0 font-mono text-[11px] tracking-[0.16em] text-text-subtle tabular-nums">
           {String(activeIndex + 1).padStart(2, "0")} / {String(photos.length).padStart(2, "0")}
         </span>
 
@@ -327,9 +364,9 @@ export function FilmStrip({
           onClick={() => scrollToIndex(Math.min(activeIndex + 1, photos.length - 1))}
           disabled={activeIndex === photos.length - 1}
           aria-label="Next frame"
-          className="grid size-10 place-items-center rounded text-text-faint transition-colors hover:text-text disabled:opacity-30"
+          className="grid size-11 shrink-0 place-items-center rounded-full text-text-muted transition-colors enabled:hover:bg-surface-hover enabled:hover:text-text disabled:opacity-30"
         >
-          <span aria-hidden>›</span>
+          <ChevronRight className="size-5" aria-hidden />
         </button>
       </div>
     </div>

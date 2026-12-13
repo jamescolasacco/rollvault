@@ -1,8 +1,8 @@
 # Deploying RollVault
 
-The account and accessibility release based on c77057a has **no database schema changes**.
-Do not run Prisma reset, db push, a seed, or an image backfill for this release.
-Existing sessions require one fresh sign-in. No SMS or cron configuration is needed.
+This update has **no database schema changes** relative to `a7f39d2`.
+It requires no reset, database push, seed or image backfill.
+Enabling two-factor authentication requires a fresh sign-in.
 
 ## Prepare
 

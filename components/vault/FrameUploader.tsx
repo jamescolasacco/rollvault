@@ -2,7 +2,10 @@
 
 import * as React from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertCircle, Check, Lock, RotateCw, Upload, X } from "lucide-react";
+import { AlertCircle, ImageOff, Lock, RotateCw, Upload, X } from "lucide-react";
+import { v4 as uuid } from "uuid";
+import { ALLOWED_IMAGE_MIME_TYPES, MAX_FILE_SIZE_BYTES, validateUploadFile } from "@/lib/uploadLimits";
+import type { EditorPhoto } from "./FrameList";
 import { cn } from "@/lib/cn";
 import { fastTransition, transition } from "@/lib/motion";
 import { toast } from "@/components/ui/Toast";
@@ -10,6 +13,25 @@ import { Tooltip } from "@/components/ui/Tooltip";
 
 /** How many files are in flight at once. */
 const CONCURRENCY = 3;
+
+// A single FIFO for the whole editor. Dropping another batch or retrying a
+// failure while the first batch is running must not multiply concurrency.
+function createUploadPool() {
+  let free = CONCURRENCY;
+  const waiting: Array<() => void> = [];
+  return async (work: () => Promise<boolean>) => {
+    if (free > 0) free -= 1;
+    else await new Promise<void>((resume) => waiting.push(resume));
+
+    try {
+      return await work();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else free += 1;
+    }
+  };
+}
 
 /**
  * Natural filename order, so scan_2 sorts before scan_10. Lab scans are
@@ -20,12 +42,12 @@ const byFilename = new Intl.Collator(undefined, {
   sensitivity: "base",
 });
 
-type Status = "queued" | "uploading" | "done" | "error";
+type Status = "queued" | "uploading" | "error";
 
 interface QueueItem {
   localId: string;
   file: File;
-  previewUrl: string;
+  previewUrl: string | null;
   status: Status;
   progress: number;
   /** The roll position this file was given when it was queued. */
@@ -58,12 +80,13 @@ export function FrameUploader({
   rollId: string;
   /** One past the highest orderIndex the roll currently has. */
   nextOrderIndex: number;
-  onUploaded: (photo: unknown) => void;
+  onUploaded: (photo: EditorPhoto) => void;
   /** True while any file is queued or uploading. */
   onActiveChange?: (active: boolean) => void;
   disabled?: boolean;
   disabledMessage?: string;
 }) {
+  const [schedule] = React.useState(createUploadPool);
   const [queue, setQueue] = React.useState<QueueItem[]>([]);
   const [dragging, setDragging] = React.useState(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -73,12 +96,23 @@ export function FrameUploader({
   // them: the roll's own frame list doesn't include those frames yet.
   const reservedUntil = React.useRef(0);
 
-  const active = queue.some(
-    (item) => item.status === "queued" || item.status === "uploading"
-  );
+  const failed = queue.filter((item) => item.status === "error");
+  const retryable = failed.filter((item) => item.previewUrl !== null);
+  const remaining = queue.length - failed.length;
+  const active = remaining > 0;
   React.useEffect(() => {
     onActiveChange?.(active);
   }, [active, onActiveChange]);
+
+  React.useEffect(() => {
+    if (!active) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [active]);
 
   const previews = React.useRef(new Set<string>());
   React.useEffect(() => {
@@ -87,6 +121,16 @@ export function FrameUploader({
       urls.forEach(url => URL.revokeObjectURL(url));
       urls.clear();
     };
+  }, []);
+
+  const dismiss = React.useCallback((items: QueueItem[]) => {
+    const ids = new Set(items.map((item) => item.localId));
+    for (const item of items) {
+      if (item.previewUrl && previews.current.delete(item.previewUrl)) {
+        URL.revokeObjectURL(item.previewUrl);
+      }
+    }
+    setQueue((current) => current.filter((item) => !ids.has(item.localId)));
   }, []);
 
   const update = React.useCallback(
@@ -105,11 +149,15 @@ export function FrameUploader({
       new Promise<boolean>((resolve) => {
         const body = new FormData();
         body.append("rollId", rollId);
+        // Preserve this key on retry, including when a response was lost
+        // after the server had already committed the frame.
+        body.append("uploadId", item.localId);
         body.append("orderIndex", String(item.orderIndex));
         body.append("file", item.file);
 
         const xhr = new XMLHttpRequest();
         xhr.open("POST", "/api/upload");
+        xhr.timeout = 5 * 60 * 1000;
 
         xhr.upload.addEventListener("progress", (event) => {
           if (!event.lengthComputable) return;
@@ -124,9 +172,11 @@ export function FrameUploader({
         xhr.addEventListener("load", () => {
           if (xhr.status >= 200 && xhr.status < 300) {
             try {
-              const data = JSON.parse(xhr.responseText);
-              update(item.localId, { status: "done", progress: 100 });
-              onUploaded(data.photo);
+              const photo = JSON.parse(xhr.responseText)?.photo;
+              if (!photo?.id || !photo.url || !Number.isInteger(photo.orderIndex)) {
+                throw new Error("Invalid frame");
+              }
+              onUploaded(photo);
               resolve(true);
               return;
             } catch {
@@ -136,7 +186,9 @@ export function FrameUploader({
               });
             }
           } else {
-            let message = "Upload failed.";
+            let message = xhr.status === 413
+              ? "File too large for the server. Try a smaller scan."
+              : "Upload failed.";
             try {
               message = JSON.parse(xhr.responseText).error || message;
             } catch {
@@ -147,13 +199,13 @@ export function FrameUploader({
           resolve(false);
         });
 
-        xhr.addEventListener("error", () => {
-          update(item.localId, {
-            status: "error",
-            error: "Network error.",
-          });
+        const fail = (error: string) => {
+          update(item.localId, { status: "error", error });
           resolve(false);
-        });
+        };
+        xhr.addEventListener("error", () => fail("Network error. Check your connection and retry."));
+        xhr.addEventListener("timeout", () => fail("Upload timed out. Try again."));
+        xhr.addEventListener("abort", () => fail("Upload interrupted."));
 
         update(item.localId, { status: "uploading", progress: 0 });
         xhr.send(body);
@@ -161,96 +213,57 @@ export function FrameUploader({
     [rollId, onUploaded, update]
   );
 
-  /** Simple bounded worker pool over a fixed list. */
-  const runQueue = React.useCallback(
-    async (items: QueueItem[]) => {
-      let cursor = 0;
-      const completed = new Set<string>();
-      const workers = Array.from(
-        { length: Math.min(CONCURRENCY, items.length) },
-        async () => {
-          while (cursor < items.length) {
-            const item = items[cursor];
-            cursor += 1;
-            if (await uploadOne(item)) {
-              completed.add(item.localId);
-              URL.revokeObjectURL(item.previewUrl);
-              previews.current.delete(item.previewUrl);
-            }
-          }
+  const runQueue = async (items: QueueItem[]) => {
+    if (!items.length) return;
+    const results = await Promise.all(items.map((item) => schedule(async () => {
+      try {
+        if (await uploadOne(item)) {
+          dismiss([item]);
+          return true;
         }
-      );
-
-      await Promise.all(workers);
-
-      setQueue(current => current.filter(item => !completed.has(item.localId)));
-      const failures = items.length - completed.size;
-
-      if (failures === 0) {
-        toast.success(
-          `${items.length} ${items.length === 1 ? "frame" : "frames"} developed`
-        );
-      } else {
-        toast.error(
-          `${failures} of ${items.length} ${failures === 1 ? "frame" : "frames"} failed`,
-          { description: "Retry them individually below." }
-        );
+      } catch {
+        update(item.localId, { status: "error", error: "Couldn't start the upload." });
       }
-    },
-    [uploadOne]
-  );
-
-
-  const accept = React.useCallback(
-    (files: File[]) => {
-      if (disabled) return;
-
-      const images = files.filter((file) => file.type.startsWith("image/"));
-      const rejected = files.length - images.length;
-      if (rejected > 0) {
-        toast.error(
-          `${rejected} ${rejected === 1 ? "file was" : "files were"} not an image`
-        );
-      }
-      if (images.length === 0) return;
-
-      images.sort((a, b) => byFilename.compare(a.name, b.name));
-
-      // The batch takes the next run of positions after everything the roll
-      // already has, in filename order.
-      const base = Math.max(nextOrderIndex, reservedUntil.current);
-      reservedUntil.current = base + images.length;
-
-      const items: QueueItem[] = images.map((file, i) => ({
-        localId: `${Date.now()}-${i}-${file.name}`,
-        file,
-        previewUrl: URL.createObjectURL(file),
-        status: "queued",
-        progress: 0,
-        orderIndex: base + i,
-      }));
-
-      items.forEach(item => previews.current.add(item.previewUrl));
-      setQueue((current) => [...current, ...items]);
-      void runQueue(items);
-    },
-    [disabled, nextOrderIndex, runQueue]
-  );
-
-  const retry = (localId: string) => {
-    const item = queue.find((q) => q.localId === localId);
-    if (!item) return;
-    update(localId, { status: "queued", progress: 0, error: undefined });
-    void runQueue([item]);
+      return false;
+    })));
+    const count = results.filter(Boolean).length;
+    if (count > 0) {
+      toast.success(`${count} ${count === 1 ? "frame" : "frames"} developed`);
+    }
   };
 
-  const dismiss = (localId: string) => {
-    const item = queue.find(q => q.localId === localId);
-    if (item) {
-      URL.revokeObjectURL(item.previewUrl);
-      previews.current.delete(item.previewUrl);
-    }
-    setQueue(current => current.filter(q => q.localId !== localId));
+  const accept = (files: File[]) => {
+    if (disabled || !files.length) return;
+    files.sort((a, b) => byFilename.compare(a.name, b.name));
+
+    let position = Math.max(nextOrderIndex, reservedUntil.current);
+    const items: QueueItem[] = files.map((file) => {
+      const error = validateUploadFile(file);
+      const previewUrl = error ? null : URL.createObjectURL(file);
+      if (previewUrl) previews.current.add(previewUrl);
+      return {
+        localId: uuid(),
+        file,
+        previewUrl,
+        status: error ? "error" : "queued",
+        error: error ?? undefined,
+        progress: 0,
+        orderIndex: error ? -1 : position++,
+      };
+    });
+    reservedUntil.current = position;
+    setQueue((current) => [...current, ...items]);
+    void runQueue(items.filter((item) => item.status === "queued"));
+  };
+
+  const retry = (items: QueueItem[]) => {
+    if (disabled) return;
+    const ids = new Set(items.map((item) => item.localId));
+    setQueue((current) => current.map((item) => ids.has(item.localId)
+      ? { ...item, status: "queued", progress: 0, error: undefined }
+      : item
+    ));
+    void runQueue(items);
   };
 
   return (
@@ -270,7 +283,7 @@ export function FrameUploader({
           accept(Array.from(event.dataTransfer.files));
         }}
         className={cn(
-          "rounded-xl border-2 border-dashed p-6 text-center transition-colors duration-[--dur-base]",
+          "rounded-xl border-2 border-dashed p-6 text-center transition-colors duration-(--dur-base)",
           disabled
             ? "border-caution/30 bg-caution-soft"
             : dragging
@@ -282,7 +295,8 @@ export function FrameUploader({
           ref={inputRef}
           type="file"
           multiple
-          accept="image/*"
+          disabled={disabled}
+          accept={Array.from(ALLOWED_IMAGE_MIME_TYPES).join(",")}
           className="hidden"
           aria-label="Choose scans to upload"
           onChange={(event) => {
@@ -307,7 +321,7 @@ export function FrameUploader({
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
-            className="flex w-full flex-col items-center gap-3 outline-none"
+            className="flex w-full flex-col items-center gap-3 rounded-lg"
           >
             <div className="flex h-11 w-11 items-center justify-center rounded-full bg-accent-soft">
               <Upload className="h-5 w-5 text-accent" />
@@ -315,93 +329,133 @@ export function FrameUploader({
             <div>
               <p className="font-medium text-text">Add frames</p>
               <p className="mt-1 text-sm text-text-muted">
-                Drop scans here, or click to browse.
+                Drop scans here or browse files.
+              </p>
+              <p className="mt-1 text-xs text-text-faint">
+                {MAX_FILE_SIZE_BYTES / (1024 * 1024)} MB each · Sorted by filename
               </p>
             </div>
           </button>
         )}
       </div>
 
-      <AnimatePresence initial={false}>
-        {queue.map((item) => (
-          <motion.div
-            key={item.localId}
-            layout
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, height: 0, marginTop: 0 }}
-            transition={transition}
-            className={cn(
-              "flex items-center gap-3 rounded-lg border p-2.5",
-              item.status === "error"
-                ? "border-critical/30 bg-critical-soft"
-                : "border-line bg-surface-raised"
-            )}
-          >
-            {/* Local preview means the frame is visible immediately, before a
-                single byte has reached the server. */}
-            <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded bg-surface-inset">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={item.previewUrl}
-                alt=""
-                className="h-full w-full object-cover"
-              />
-            </div>
+      {queue.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-muted">
+          <span role="status" className="mr-auto">
+            {active && `${remaining} remaining · Keep this tab open`}
+            {active && failed.length > 0 && " · "}
+            {failed.length > 0 && `${failed.length} failed`}
+          </span>
+          {retryable.length > 1 && (
+            <button
+              type="button"
+              className="py-1.5 text-text underline underline-offset-2"
+              onClick={() => retry(retryable)}
+            >
+              Retry all
+            </button>
+          )}
+          {failed.length > 1 && (
+            <button
+              type="button"
+              className="py-1.5 underline underline-offset-2"
+              onClick={() => dismiss(failed)}
+            >
+              Dismiss failed
+            </button>
+          )}
+        </div>
+      )}
 
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs text-text-muted">{item.file.name}</p>
-
-              {item.status === "error" ? (
-                <p className="mt-1 flex items-center gap-1.5 text-xs text-critical">
-                  <AlertCircle className="h-3 w-3 shrink-0" />
-                  {item.error}
-                </p>
-              ) : (
-                <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-active">
-                  <motion.div
-                    className={cn(
-                      "h-full rounded-full",
-                      item.status === "done" ? "bg-positive" : "bg-accent"
-                    )}
-                    animate={{ width: `${item.progress}%` }}
-                    transition={fastTransition}
+      <div className="max-h-[min(40dvh,28rem)] space-y-2 overflow-y-auto overscroll-contain">
+        <AnimatePresence initial={false}>
+          {queue.map((item) => (
+            <motion.div
+              key={item.localId}
+              layout
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, height: 0, marginTop: 0 }}
+              transition={transition}
+              className={cn(
+                "flex items-center gap-3 rounded-lg border p-2.5",
+                item.status === "error"
+                  ? "border-critical/30 bg-critical-soft"
+                  : "border-line bg-surface-raised"
+              )}
+            >
+              {/* Local preview means the frame is visible immediately, before a
+                  single byte has reached the server. */}
+              <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded bg-surface-inset">
+                {item.previewUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={item.previewUrl}
+                    loading="lazy"
+                    decoding="async"
+                    alt=""
+                    className="h-full w-full object-cover"
                   />
+                ) : (
+                  <ImageOff className="m-auto h-full w-4 text-text-faint" />
+                )}
+              </div>
+
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs text-text-muted" title={item.file.name}>
+                  {item.file.name}
+                </p>
+
+                {item.status === "error" ? (
+                  <p className="mt-1 flex items-center gap-1.5 text-xs text-critical">
+                    <AlertCircle className="h-3 w-3 shrink-0" />
+                    {item.error}
+                  </p>
+                ) : (
+                  <div
+                    role="progressbar"
+                    aria-label={item.file.name}
+                    aria-valuenow={item.progress}
+                    aria-valuetext={item.status === "queued" ? "Queued" : item.progress === 97 ? "Processing" : `${item.progress}%`}
+                    className="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-active"
+                  >
+                    <motion.div
+                      className="h-full rounded-full bg-accent"
+                      animate={{ width: `${item.progress}%` }}
+                      transition={fastTransition}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {item.status === "error" && (
+                <div className="flex shrink-0 items-center gap-1">
+                  {item.previewUrl && <Tooltip content="Retry">
+                    <button
+                      type="button"
+                      onClick={() => retry([item])}
+                      aria-label={`Retry ${item.file.name}`}
+                      className="rounded p-1.5 text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
+                    >
+                      <RotateCw className="h-3.5 w-3.5" />
+                    </button>
+                  </Tooltip>}
+                  <Tooltip content="Dismiss">
+                    <button
+                      type="button"
+                      onClick={() => dismiss([item])}
+                      aria-label={`Dismiss ${item.file.name}`}
+                      className="rounded p-1.5 text-text-faint transition-colors hover:bg-surface-hover hover:text-text"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </Tooltip>
                 </div>
               )}
-            </div>
-
-            {item.status === "done" && (
-              <Check className="h-4 w-4 shrink-0 text-positive" />
-            )}
-
-            {item.status === "error" && (
-              <div className="flex shrink-0 items-center gap-1">
-                <Tooltip content="Retry">
-                  <button
-                    type="button"
-                    onClick={() => retry(item.localId)}
-                    aria-label={`Retry ${item.file.name}`}
-                    className="rounded p-1.5 text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
-                  >
-                    <RotateCw className="h-3.5 w-3.5" />
-                  </button>
-                </Tooltip>
-                <Tooltip content="Dismiss">
-                  <button
-                    type="button"
-                    onClick={() => dismiss(item.localId)}
-                    aria-label={`Dismiss ${item.file.name}`}
-                    className="rounded p-1.5 text-text-faint transition-colors hover:bg-surface-hover hover:text-text"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </Tooltip>
-              </div>
-            )}
-          </motion.div>
-        ))}
-      </AnimatePresence>
+            </motion.div>
+          ))}
+        </AnimatePresence>
+      </div>
     </div>
   );
 }

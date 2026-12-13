@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
+import { useDialogFocus } from "@/components/ui/useDialogFocus";
 import { useRouter } from "next/navigation";
-import { Command } from "cmdk";
+import { Command, defaultFilter } from "cmdk";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 import { AnimatePresence, motion } from "framer-motion";
@@ -22,6 +23,7 @@ export interface PaletteItem {
   href: string;
   kind: "roll" | "archive";
   subtitle?: string | null;
+  keywords?: string[];
 }
 
 /**
@@ -54,6 +56,7 @@ export function CommandPalette({
     [onOpenChange]
   );
 
+  const focus = useDialogFocus();
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <AnimatePresence>
@@ -69,13 +72,13 @@ export function CommandPalette({
               />
             </DialogPrimitive.Overlay>
 
-            <DialogPrimitive.Content asChild forceMount>
+            <DialogPrimitive.Content {...focus} asChild forceMount aria-describedby={undefined}>
               <motion.div
                 initial={{ opacity: 0, scale: 0.98, y: -8 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.99, y: -4 }}
                 transition={softSpring}
-                className="fixed left-1/2 top-[12vh] z-[131] w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-xl border border-line bg-surface-overlay shadow-elev-4"
+                className="fixed left-1/2 top-[5dvh] sm:top-[12dvh] z-[131] w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-xl border border-line bg-surface-overlay shadow-elev-4"
               >
                 <VisuallyHidden asChild>
                   <DialogPrimitive.Title>Search your vault</DialogPrimitive.Title>
@@ -83,15 +86,21 @@ export function CommandPalette({
 
                 <Command
                   loop
+                  label="Search your vault"
+                  filter={(value, search, keywords) =>
+                    keywords?.length
+                      ? defaultFilter(keywords[0], search, keywords.slice(1))
+                      : defaultFilter(value, search)
+                  }
                   className="[&_[cmdk-group-heading]]:label-mono [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-2"
                 >
                   <Command.Input
-                    autoFocus
+                    data-initial-focus
                     placeholder="Search rolls and archives…"
-                    className="w-full border-b border-line bg-transparent px-4 py-3.5 text-sm text-text outline-none placeholder:text-text-faint"
+                    className="w-full border-b border-line bg-transparent px-4 py-3.5 text-base sm:text-sm text-text outline-none placeholder:text-text-faint"
                   />
 
-                  <Command.List className="max-h-[52vh] overflow-y-auto p-2">
+                  <Command.List className="max-h-[min(60dvh,28rem)] overflow-y-auto overscroll-contain p-2">
                     <Command.Empty className="px-3 py-8 text-center text-sm text-text-faint">
                       Nothing matches that.
                     </Command.Empty>
@@ -120,9 +129,10 @@ export function CommandPalette({
                       <Item
                         icon={ExternalLink}
                         label="View public profile"
-                        onSelect={() =>
-                          run(() => window.open(`/u/${username}`, "_blank"))
-                        }
+                        onSelect={() => {
+                          window.open(`/u/${username}`, "_blank", "noopener");
+                          onOpenChange(false);
+                        }}
                       />
                     </Command.Group>
 
@@ -143,9 +153,9 @@ export function CommandPalette({
                             icon={item.kind === "roll" ? Film : FolderHeart}
                             label={item.title}
                             hint={item.subtitle ?? undefined}
-                            // Include the kind so typing "archive" surfaces
-                            // archives even when the title doesn't say so.
-                            value={`${item.title} ${item.kind} ${item.subtitle ?? ""}`}
+                            // Duplicate titles must still select distinct items.
+                            value={item.href}
+                            keywords={[item.title, item.kind, item.subtitle ?? "", ...(item.keywords ?? [])]}
                             onSelect={() => run(() => router.push(item.href))}
                           />
                         ))}
@@ -168,6 +178,7 @@ function Item({
   hint,
   shortcut,
   value,
+  keywords,
   onSelect,
 }: {
   icon: React.ComponentType<{ className?: string }>;
@@ -175,18 +186,20 @@ function Item({
   hint?: string;
   shortcut?: string;
   value?: string;
+  keywords?: string[];
   onSelect: () => void;
 }) {
   return (
     <Command.Item
       value={value ?? label}
+      keywords={keywords}
       onSelect={onSelect}
       className="flex cursor-pointer items-center gap-3 rounded-md px-3 py-2.5 text-sm text-text-muted data-[selected=true]:bg-surface-hover data-[selected=true]:text-text"
     >
       <Icon className="h-4 w-4 shrink-0 text-text-faint" />
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {hint && (
-        <span className="shrink-0 truncate font-mono text-[10px] uppercase tracking-[0.12em] text-text-faint">
+        <span className="max-w-[42%] shrink-0 truncate font-mono text-[10px] uppercase tracking-[0.12em] text-text-faint">
           {hint}
         </span>
       )}

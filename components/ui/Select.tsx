@@ -36,14 +36,14 @@ export function Select({
         className={cn(
           "inline-flex h-10 items-center justify-between gap-2 rounded-md",
           "border border-line bg-surface-inset px-3 text-sm text-text",
-          "transition-colors duration-[--dur-fast] hover:border-line-strong",
+          "transition-colors duration-(--dur-fast) hover:border-line-strong",
           "data-[placeholder]:text-text-faint",
           className
         )}
       >
         <SelectPrimitive.Value />
         <SelectPrimitive.Icon asChild>
-          <ChevronDown className="h-4 w-4 shrink-0 text-text-faint transition-transform duration-[--dur-fast]" />
+          <ChevronDown className="h-4 w-4 shrink-0 text-text-faint transition-transform duration-(--dur-fast)" />
         </SelectPrimitive.Icon>
       </SelectPrimitive.Trigger>
 

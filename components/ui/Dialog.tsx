@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useDialogFocus } from "@/components/ui/useDialogFocus";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 import { AnimatePresence, motion } from "framer-motion";
@@ -53,6 +54,7 @@ export function Dialog({
   className,
   hideClose = false,
 }: DialogProps) {
+  const focus = useDialogFocus();
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <AnimatePresence>
@@ -68,7 +70,12 @@ export function Dialog({
               />
             </DialogPrimitive.Overlay>
 
-            <DialogPrimitive.Content asChild forceMount>
+            <DialogPrimitive.Content
+              {...focus}
+              asChild
+              forceMount
+              {...(!description && { "aria-describedby": undefined })}
+            >
               <motion.div
                 initial={{ opacity: 0, scale: 0.97, y: 8 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -77,12 +84,12 @@ export function Dialog({
                 className={cn(
                   "fixed left-1/2 top-1/2 z-[101] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2",
                   "rounded-xl border border-line bg-surface-overlay shadow-elev-4",
-                  "max-h-[calc(100dvh-4rem)] overflow-y-auto",
+                  "max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain [overflow-wrap:anywhere] sm:max-h-[calc(100dvh-4rem)]",
                   SIZES[size],
                   className
                 )}
               >
-                <div className="flex items-start justify-between gap-4 p-6 pb-0">
+                <div className="flex items-start justify-between gap-4 px-4 pt-5 sm:px-6 sm:pt-6">
                   <div className="min-w-0 space-y-1.5">
                     {hideTitle ? (
                       <VisuallyHidden asChild>
@@ -110,10 +117,10 @@ export function Dialog({
                   )}
                 </div>
 
-                {children && <div className="p-6">{children}</div>}
+                {children && <div className="p-4 sm:p-6">{children}</div>}
 
                 {footer && (
-                  <div className="flex flex-col-reverse gap-2 border-t border-line px-6 py-4 sm:flex-row sm:justify-end">
+                  <div className={cn(!children && "mt-5", "flex flex-col-reverse gap-2 border-t border-line px-4 py-4 sm:flex-row sm:px-6 sm:justify-end")}>
                     {footer}
                   </div>
                 )}
