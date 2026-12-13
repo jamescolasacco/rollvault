@@ -1,4 +1,5 @@
 import type { Roll } from "@prisma/client";
+import { frameKeywords } from "./filmFormats";
 
 export type SuggestionField = "filmStock" | "filmFormat" | "frameSize" | "camera" | "lens" | "lab";
 export type MetadataHistory = Record<SuggestionField, string[]>;
@@ -36,7 +37,8 @@ export function recentMetadata(rolls: Pick<Roll, SuggestionField>[]): MetadataHi
 }
 
 // Build once per field. The menu never needs to query a server as you type.
-export function buildSuggestions(catalog: CatalogEntry[], recent: string[]) {
+export function buildSuggestions(catalog: CatalogEntry[], recent: string[], field?: SuggestionField) {
+  const dimensions = field === "frameSize" || field === "filmFormat";
   const byName = new Map(catalog.map((item) => [key(item.name), item]));
   const entries: Suggestion[] = [];
   for (const name of recent) {
@@ -56,13 +58,19 @@ export function buildSuggestions(catalog: CatalogEntry[], recent: string[]) {
     });
     const terms = [...names, ...suffixes];
     if (item.iso) terms.push(String(item.iso), "iso" + item.iso);
-    return { item, suffixes, terms };
+    return { item, suffixes, terms, exact: dimensions ? names.map((n) => n.replaceAll(" ", "")) : [] };
   });
 
   return (query: string): Suggestion[] => {
     const normalized = words(query);
     if (!normalized) return query.trim() ? [] : entries;
     const compact = normalized.replaceAll(" ", "");
+    // Prefer complete format codes and dimensions over coincidental digit runs.
+    // For example, 126 is a cartridge, and 6x7 is not a partial match for 10.26x7.49.
+    if (dimensions) {
+      const exact = index.filter((entry) => entry.exact.includes(compact));
+      if (exact.length) return exact.map(({ item }) => item);
+    }
     const tokens = normalized.split(" ");
     const matches: { item: Suggestion; score: number }[] = [];
     for (const { item, suffixes, terms } of index) {
@@ -71,7 +79,7 @@ export function buildSuggestions(catalog: CatalogEntry[], recent: string[]) {
       else if (suffixes.includes(compact)) score = 4;
       else if (suffixes.some((name) => name.startsWith(compact))) score = 3;
       else if (tokens.every((token) => terms.some((term) => term.startsWith(token)))) score = 2;
-      else if (compact.length >= 3 && tokens.every((token) => terms.some((term) => term.includes(token)))) score = 1;
+      else if (!dimensions && compact.length >= 3 && tokens.every((token) => terms.some((term) => term.includes(token)))) score = 1;
       else continue;
       // Popular stocks should surface for short queries like "gold", ahead
       // of obscure labels that happen to end with that word.
@@ -88,7 +96,7 @@ type SearchableRoll = Pick<Roll, "title"> &
 
 export function matchesRollSearch(roll: SearchableRoll, query: string) {
   const values = [roll.title, roll.description, roll.filmStock, roll.filmFormat, roll.frameSize, roll.camera, roll.lens, roll.lab,
-    roll.iso && `ISO ${roll.iso}`].filter((value): value is string => Boolean(value));
+    ...frameKeywords(roll.filmFormat, roll.frameSize), roll.iso && `ISO ${roll.iso}`].filter((value): value is string => Boolean(value));
   const needle = words(query);
   if (!needle) return values.some((value) => value.includes(query.trim()));
   const fields = values.map(key);

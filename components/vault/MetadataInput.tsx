@@ -29,7 +29,7 @@ export function MetadataInput({
   const search = useMemo(() => {
     // A previously used frame size may not fit the selected film format.
     const history = name === "frameSize" ? recent.filter((s) => catalog.some((v) => v.name === s)) : recent;
-    return buildSuggestions(catalog, history);
+    return buildSuggestions(catalog, history, name);
   }, [catalog, recent, name]);
   const hasMenu = catalog.length > 0 || (name !== "frameSize" && recent.length > 0);
   const [open, setOpen] = useState(false);

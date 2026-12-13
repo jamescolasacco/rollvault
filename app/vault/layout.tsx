@@ -2,6 +2,7 @@ import { requireVaultSession } from "@/lib/vaultSession";
 import { prisma } from "@/lib/prisma";
 import { VaultChrome } from "@/components/vault/VaultChrome";
 import { MetadataHistoryProvider } from "@/components/vault/MetadataHistory";
+import { frameKeywords } from "@/lib/filmFormats";
 import { recentMetadata } from "@/lib/metadataSearch";
 import type { PaletteItem } from "@/components/vault/CommandPalette";
 
@@ -33,7 +34,7 @@ export default async function VaultLayout({
       href: `/vault/rolls/${roll.id}`,
       kind: "roll" as const,
       subtitle: roll.filmStock || roll.camera || "Roll",
-      keywords: [roll.filmFormat, roll.frameSize, roll.camera, roll.lens, roll.lab, roll.iso ? `ISO ${roll.iso}` : null]
+      keywords: [roll.filmFormat, roll.frameSize, ...frameKeywords(roll.filmFormat, roll.frameSize), roll.camera, roll.lens, roll.lab, roll.iso ? `ISO ${roll.iso}` : null]
         .filter((value): value is string => Boolean(value)),
     })),
     ...archives.map((archive) => ({

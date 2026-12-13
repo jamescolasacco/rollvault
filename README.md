@@ -30,6 +30,7 @@ lens tables, and the [CC0 Camera Gear Database](https://github.com/kapsikkum/cam
 ## Film catalog
 
 Record the film format separately from the stock. A roll of 120 can have 6×6, 6×7 or another frame size.
+Search frame sizes by film type or dimensions in either orientation, for example `120`, `6x7` or `7x6`.
 Both fields are optional and support free text. RollVault never guesses a format for older rolls.
 
 [Catalog credits](https://rollvault.io/film-sources) and the [supplementary data](public/film-archive.json)

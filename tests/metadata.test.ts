@@ -45,7 +45,7 @@ test("film format suggestions recognize aliases and narrow the available frame s
   assert.deepEqual(small("6x7"), []);
   assert.deepEqual(frameSizes("135"), frameSizes("35mm"));
   assert.deepEqual(frameSizes("4×5 in"), []);
-  assert.deepEqual(frameSizes("Instax Mini"), []);
+  assert.deepEqual(frameSizes("Instax Mini").map((size) => size.name), ["62×46 mm"]);
   assert.deepEqual(frameSizes("custom format"), frameSizes(null));
 });
 
@@ -166,4 +166,51 @@ test("creating and editing a roll persists free text and intentional ISO overrid
   } finally {
     await prisma.$disconnect();
   }
+});
+
+test("frame size and format search accept film codes, mixed queries and either orientation", () => {
+  const sizes = buildSuggestions(frameSizes(null), [], "frameSize");
+  const formats = buildSuggestions(filmFormats, [], "filmFormat");
+  const names = (q: string) => sizes(q).map((s) => s.name);
+  assert.deepEqual(names("35"), names("135"));
+  assert.deepEqual(names("35 mm"), names("135"));
+  assert.deepEqual(names("35"), frameSizes("35mm").map((s) => s.name));
+  assert.ok(names("35").includes("24×65 mm"));
+  assert.ok(names("35").includes("18×24 mm"));
+  assert.deepEqual(names("35 half"), ["18×24 mm"]);
+  assert.deepEqual(names("120"), frameSizes("120").map((s) => s.name));
+  assert.deepEqual(names("120"), names("220"));
+  assert.deepEqual(names("120"), names("620"));
+  assert.deepEqual(names("120 6x7"), ["6×7 cm"]);
+  assert.deepEqual(names("6 x 7"), ["6×7 cm"]);
+  assert.deepEqual(names("7×6"), ["6×7 cm"]);
+  assert.deepEqual(names("645"), ["6×4.5 cm"]);
+  assert.deepEqual(names("36x24"), ["24×36 mm"]);
+  assert.deepEqual(names("126"), ["28×28 mm"]);
+  assert.deepEqual(names("110"), ["13×17 mm"]);
+  assert.deepEqual(names("APS"), ["APS-C", "APS-H", "APS-P"]);
+  assert.deepEqual(names("30.2x16.7"), ["APS-H"]);
+  assert.deepEqual(names("instax mini"), ["62×46 mm"]);
+  assert.deepEqual(names("4x5"), ["4×5 in"]);
+  assert.deepEqual(names("super 8"), ["5.79×4.01 mm"]);
+  assert.ok(formats("6x6").some((entry) => entry.name === "120"));
+  assert.equal(formats("36x24")[0]?.name, "35mm");
+  assert.equal(formats("4x5")[0]?.name, "4×5 in");
+  assert.deepEqual(frameSizes("35"), frameSizes("135"));
+  assert.deepEqual(frameSizes("constructor"), frameSizes(null));
+  assert.deepEqual(buildSuggestions(frameSizes("35mm"), [], "frameSize")("120"), []);
+  assert.deepEqual(buildSuggestions(frameSizes("220"), [], "frameSize")("120"), []);
+});
+
+test("roll searches use compatible format codes and respect actual saved metadata", () => {
+  const medium = { title: "Lake", frameSize: "6×4.5 cm" };
+  const small = { title: "Lake", filmFormat: "35mm", frameSize: "24×36 mm" };
+  assert.ok(matchesRollSearch(medium, "120"));
+  assert.ok(matchesRollSearch(medium, "645"));
+  assert.ok(matchesRollSearch(medium, "4.5x6"));
+  assert.ok(matchesRollSearch(small, "135 36x24"));
+  assert.ok(matchesRollSearch(small, "full frame"));
+  assert.ok(!matchesRollSearch(small, "half frame"));
+  assert.ok(!matchesRollSearch({ ...medium, filmFormat: "220" }, "120"));
+  assert.ok(!matchesRollSearch({ title: "Lake", filmFormat: "120" }, "6x6"));
 });

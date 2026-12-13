@@ -81,7 +81,7 @@ export function RollMetadataFields({
           label="Frame size"
           value={value.frameSize}
           catalog={sizes}
-          placeholder={sizes.length ? sizes[0].name : "Optional"}
+          placeholder={value.filmFormat ? sizes[0]?.name ?? "Optional" : "35mm, 120, 6×7…"}
           onChange={(frameSize) => onChange({ frameSize: frameSize || null })}
         />
         <MetadataInput
