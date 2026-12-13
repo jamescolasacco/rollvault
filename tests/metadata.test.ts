@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import test from "node:test";
 import { filmCameras } from "../lib/filmCameras";
+import { filmFormats, frameSizes } from "../lib/filmFormats";
 import { filmStocks } from "../lib/filmStocks";
 import { buildSuggestions, matchesRollSearch, recentMetadata } from "../lib/metadataSearch";
-import { parseNewRoll } from "../lib/rollDetails";
+import { parseNewRoll, parseRollDetails } from "../lib/rollDetails";
 import { setupDatabase } from "./database";
 
 test("model numbers, regional names, film codes and box speeds are searchable", () => {
@@ -30,9 +31,32 @@ test("model numbers, regional names, film codes and box speeds are searchable", 
   assert.deepEqual(cameras("my handmade camera"), []);
 });
 
+test("film format suggestions recognize aliases and narrow the available frame sizes", () => {
+  const formats = buildSuggestions(filmFormats, []);
+  assert.equal(formats("135")[0]?.name, "35mm");
+  assert.equal(formats("4x5")[0]?.name, "4×5 in");
+  const medium = buildSuggestions(frameSizes("120"), []);
+  assert.equal(medium("6x7")[0]?.name, "6×7 cm");
+  assert.equal(medium("645")[0]?.name, "6×4.5 cm");
+  assert.deepEqual(medium("half frame"), []);
+  const small = buildSuggestions(frameSizes("35 mm"), []);
+  assert.equal(small("half frame")[0]?.name, "18×24 mm");
+  assert.equal(small("36x24")[0]?.name, "24×36 mm");
+  assert.deepEqual(small("6x7"), []);
+  assert.deepEqual(frameSizes("135"), frameSizes("35mm"));
+  assert.deepEqual(frameSizes("4×5 in"), []);
+  assert.deepEqual(frameSizes("Instax Mini"), []);
+  assert.deepEqual(frameSizes("custom format"), frameSizes(null));
+});
+
 test("recent suggestions retain catalog data, custom names and account boundaries", () => {
-  const row = { filmStock: "Kodak Portra 800", camera: "Canon AE-1", lens: "50mm", lab: " Café Lab " };
-  const history = recentMetadata([row, { ...row, camera: "canon ae1", lab: "Other" }]);
+  const row = {
+    filmFormat: "120", frameSize: "6×6 cm", filmStock: "Kodak Portra 800",
+    camera: "Canon AE-1", lens: "50mm", lab: " Café Lab ",
+  };
+  const history = recentMetadata([row, { ...row, frameSize: "6x6 cm", camera: "canon ae1", lab: "Other" }]);
+  assert.deepEqual(history.filmFormat, ["120"]);
+  assert.deepEqual(history.frameSize, ["6×6 cm"]);
   assert.deepEqual(history.camera, ["Canon AE-1"]);
   const films = buildSuggestions(filmStocks, history.filmStock)("por");
   assert.equal(films[0].iso, 800);
@@ -42,9 +66,14 @@ test("recent suggestions retain catalog data, custom names and account boundarie
 });
 
 test("roll searches match multiple fields, punctuation and non-Latin names", () => {
-  const roll = { title: "京都", camera: "Canon AE-1", filmStock: "Kodak Tri-X 400", iso: 400, lens: "50mm f/1.8" };
+  const roll = {
+    title: "京都", camera: "Canon AE-1", filmStock: "Kodak Tri-X 400", iso: 400, lens: "50mm f/1.8",
+    filmFormat: "120", frameSize: "6×7 cm",
+  };
   assert.ok(matchesRollSearch(roll, "ae1 tri x ISO400"));
   assert.ok(matchesRollSearch(roll, "京都 50mm f1.8"));
+  assert.ok(matchesRollSearch(roll, "120 6x7"));
+  assert.ok(!matchesRollSearch(roll, "120 6x6"));
   assert.ok(!matchesRollSearch(roll, "nikon 400"));
 });
 
@@ -55,6 +84,8 @@ test("new rolls allow title only, reject invalid metadata and ignore forged owne
   const result = parseNewRoll(form);
   assert.ok("data" in result);
   assert.equal(result.data.title, "Road trip");
+  assert.equal(result.data.filmFormat, null);
+  assert.equal(result.data.frameSize, null);
   assert.equal(result.data.iso, null);
   assert.equal(result.data.showOnProfile, true);
   assert.ok(!("userId" in result.data));
@@ -62,6 +93,19 @@ test("new rolls allow title only, reject invalid metadata and ignore forged owne
     form.set(name, value);
     assert.ok("error" in parseNewRoll(form));
     form.delete(name);
+  }
+});
+
+test("format and frame size accept custom text and reject invalid values", () => {
+  for (const field of ["filmFormat", "frameSize"]) {
+    const form = new FormData();
+    form.set("title", "Pinhole");
+    form.set(field, "x".repeat(81));
+    assert.ok("error" in parseNewRoll(form));
+    assert.ok("error" in parseRollDetails({ [field]: 120 }));
+    assert.ok("error" in parseRollDetails({ [field]: "x".repeat(81) }));
+    const custom = "x".repeat(80);
+    assert.deepEqual(parseRollDetails({ [field]: ` ${custom} ` }), { data: { [field]: custom } });
   }
 });
 
@@ -80,6 +124,7 @@ test("creating and editing a roll persists free text and intentional ISO overrid
     const form = new FormData();
     const details = {
       title: "Travel", filmStock: "Kentmere Pan 400", camera: "Konica C35 E&L",
+      filmFormat: "35mm", frameSize: "24×36 mm",
       iso: "800", lens: "My lens", lab: "Home", dateDeveloped: "2026-02-08", showOnProfile: "false",
     };
     for (const [field, value] of Object.entries(details)) form.set(field, value);
@@ -90,18 +135,34 @@ test("creating and editing a roll persists free text and intentional ISO overrid
     assert.equal(saved.iso, 800);
     assert.equal(saved.camera, details.camera);
     assert.equal(saved.filmStock, details.filmStock);
+    assert.equal(saved.filmFormat, details.filmFormat);
+    assert.equal(saved.frameSize, details.frameSize);
     assert.equal(saved.lens, details.lens);
     assert.equal(saved.lab, details.lab);
     assert.equal(saved.dateDeveloped?.toISOString().slice(0, 10), details.dateDeveloped);
-    const response = await PATCH(new Request("http://localhost", {
-      method: "PATCH", body: JSON.stringify({ filmStock: "Hand-rolled stock", camera: "", iso: 50 }),
-    }), { params: Promise.resolve({ id: saved.id }) });
-    assert.equal(response.status, 200);
-    const updated = await prisma.roll.findUniqueOrThrow({ where: { id: saved.id } });
+    const patch = async (fields: Record<string, unknown>) => {
+      const response = await PATCH(new Request("http://localhost", {
+        method: "PATCH", body: JSON.stringify(fields),
+      }), { params: Promise.resolve({ id: saved.id }) });
+      assert.equal(response.status, 200);
+      return prisma.roll.findUniqueOrThrow({ where: { id: saved.id } });
+    };
+    const updated = await patch({ filmStock: "Hand-rolled stock", camera: "", iso: 50 });
     assert.equal(updated.filmStock, "Hand-rolled stock");
     assert.equal(updated.iso, 50);
     assert.equal(updated.camera, null);
     assert.equal(updated.lens, details.lens);
+    assert.equal(updated.filmFormat, details.filmFormat);
+    assert.equal(updated.frameSize, details.frameSize);
+    const resized = await patch({ filmFormat: " 120 ", frameSize: "6×7 cm" });
+    assert.equal(resized.filmFormat, "120");
+    assert.equal(resized.frameSize, "6×7 cm");
+    const formatOnly = await patch({ frameSize: "" });
+    assert.equal(formatOnly.filmFormat, "120");
+    assert.equal(formatOnly.frameSize, null);
+    const cleared = await patch({ filmFormat: null });
+    assert.equal(cleared.filmFormat, null);
+    assert.equal(cleared.frameSize, null);
   } finally {
     await prisma.$disconnect();
   }

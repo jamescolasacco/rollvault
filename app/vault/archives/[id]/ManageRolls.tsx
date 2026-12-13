@@ -106,8 +106,8 @@ export function ManageRolls({
         <div className="space-y-3">
           <Input
             type="search"
-            aria-label="Search rolls by title, film stock, camera, lens, ISO or lab"
-            placeholder="Title, film, camera, ISO…"
+            aria-label="Search rolls by title, film stock, format, frame size, camera, lens, ISO or lab"
+            placeholder="Title, film, format, camera, ISO…"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
@@ -132,6 +132,8 @@ export function ManageRolls({
                   <span className="block text-sm font-medium [overflow-wrap:anywhere]">{roll.title}</span>
                   <span className="block text-xs text-text-muted [overflow-wrap:anywhere]">
                     {roll.filmStock && `${roll.filmStock} · `}
+                    {roll.filmFormat && `${roll.filmFormat} · `}
+                    {roll.frameSize && `${roll.frameSize} · `}
                     {roll.camera && `${roll.camera} · `}
                     {needle && roll.lens && `${roll.lens} · `}
                     {needle && roll.iso && `ISO ${roll.iso} · `}

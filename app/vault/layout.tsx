@@ -17,7 +17,7 @@ export default async function VaultLayout({
     prisma.roll.findMany({
       where: { userId: session.user.id },
       orderBy: { updatedAt: "desc" },
-      select: { id: true, title: true, filmStock: true, camera: true, lens: true, lab: true, iso: true },
+      select: { id: true, title: true, filmStock: true, filmFormat: true, frameSize: true, camera: true, lens: true, lab: true, iso: true },
     }),
     prisma.archive.findMany({
       where: { userId: session.user.id },
@@ -33,7 +33,7 @@ export default async function VaultLayout({
       href: `/vault/rolls/${roll.id}`,
       kind: "roll" as const,
       subtitle: roll.filmStock || roll.camera || "Roll",
-      keywords: [roll.camera, roll.lens, roll.lab, roll.iso ? `ISO ${roll.iso}` : null]
+      keywords: [roll.filmFormat, roll.frameSize, roll.camera, roll.lens, roll.lab, roll.iso ? `ISO ${roll.iso}` : null]
         .filter((value): value is string => Boolean(value)),
     })),
     ...archives.map((archive) => ({

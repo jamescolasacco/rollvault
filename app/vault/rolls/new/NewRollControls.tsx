@@ -12,7 +12,7 @@ export function NewRollControls() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [details, setDetails] = useState<RollMetadata>({
-    filmStock: null, iso: null, camera: null, lens: null, lab: null, dateDeveloped: null,
+    filmStock: null, filmFormat: null, frameSize: null, iso: null, camera: null, lens: null, lab: null, dateDeveloped: null,
   });
   const [listed, setListed] = useState(true);
 

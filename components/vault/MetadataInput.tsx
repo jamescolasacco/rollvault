@@ -26,7 +26,12 @@ export function MetadataInput({
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const recent = useContext(HistoryContext)[name];
-  const search = useMemo(() => buildSuggestions(catalog, recent), [catalog, recent]);
+  const search = useMemo(() => {
+    // A previously used frame size may not fit the selected film format.
+    const history = name === "frameSize" ? recent.filter((s) => catalog.some((v) => v.name === s)) : recent;
+    return buildSuggestions(catalog, history);
+  }, [catalog, recent, name]);
+  const hasMenu = catalog.length > 0 || (name !== "frameSize" && recent.length > 0);
   const [open, setOpen] = useState(false);
   const [browse, setBrowse] = useState(false);
   const [active, setActive] = useState(-1);
@@ -54,7 +59,20 @@ export function MetadataInput({
 
   return (
     <div className="min-w-0 space-y-1.5">
-      <Label htmlFor={id}>{label}</Label>
+      <div className="flex items-center justify-between gap-2">
+        <Label htmlFor={id}>{label}</Label>
+        {name === "filmStock" && (
+          <a
+            href="/film-sources"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[11px] text-text-faint underline-offset-2 hover:text-text hover:underline"
+            aria-label="View film catalog sources in a new tab"
+          >
+            {catalog.length.toLocaleString("en-US")} films ↗
+          </a>
+        )}
+      </div>
       <Popover.Root open={expanded} onOpenChange={toggle}>
         <Popover.Anchor asChild>
           <div ref={anchor} className="relative">
@@ -68,9 +86,9 @@ export function MetadataInput({
               autoCorrect="off"
               spellCheck={false}
               className="pr-10"
-              role="combobox"
-              aria-autocomplete="list"
-              aria-expanded={expanded}
+              role={hasMenu ? "combobox" : undefined}
+              aria-autocomplete={hasMenu ? "list" : undefined}
+              aria-expanded={hasMenu ? expanded : undefined}
               aria-controls={expanded ? listId : undefined}
               aria-activedescendant={options[active] ? listId + active : undefined}
               value={value ?? ""}
@@ -88,7 +106,9 @@ export function MetadataInput({
                   if (!count) return;
                   event.preventDefault();
                   const down = event.key === "ArrowDown";
-                  const next = active < 0 ? (down ? 0 : count - 1) : (active + (down ? 1 : -1) + count) % count;
+                  // Stay within the loaded page when moving up from the top.
+                  // Wrapping to the very end would mount thousands of rows.
+                  const next = down ? Math.min(active + 1, count - 1) : Math.max(0, active - 1);
                   setOpen(true);
                   if (next >= limit) setLimit(next + PAGE_SIZE);
                   setActive(next);
@@ -103,7 +123,7 @@ export function MetadataInput({
                 }
               }}
             />
-            <button
+            {hasMenu && <button
               type="button"
               tabIndex={-1}
               aria-label={`${expanded ? "Hide" : "Show"} ${label.toLowerCase()} suggestions`}
@@ -116,7 +136,7 @@ export function MetadataInput({
               }}
             >
               <ChevronDown size={15} className={cn("transition-transform", expanded && "rotate-180")} />
-            </button>
+            </button>}
           </div>
         </Popover.Anchor>
         <Popover.Portal>
@@ -162,6 +182,7 @@ export function MetadataInput({
               >
                 <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.name}</span>
                 {item.recent && <History size={14} className="shrink-0 text-text-faint" aria-label="Recently used" />}
+                {item.detail && <span className="text-xs text-text-muted">{item.detail}</span>}
                 {item.iso && <span className="shrink-0 font-mono text-[11px] text-text-muted">ISO {item.iso}</span>}
               </div>
             ))}

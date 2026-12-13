@@ -26,6 +26,8 @@ export default async function AllRollsPage() {
       createdAt: true,
       dateDeveloped: true,
       filmStock: true,
+      filmFormat: true,
+      frameSize: true,
       camera: true,
       lens: true,
       iso: true,

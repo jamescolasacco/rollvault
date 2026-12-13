@@ -16,6 +16,21 @@ RollVault is a beautiful, minimalist digital archive for analog photographers. O
 *   **Command Palette:** ⌘K to jump to any roll or archive.
 *   **Account Security:** Email verification, optional authenticator app MFA (TOTP), password reset, and login via email or username.
 
+## Film catalog
+
+Record the film format separately from the stock. A roll of 120 can have 6×6, 6×7 or another frame size.
+Both fields are optional and support free text. RollVault never guesses a format for older rolls.
+
+[Catalog credits](https://rollvault.io/film-sources) and the [supplementary data](public/film-archive.json)
+include the origin of each additional product name. The supplementary catalog adapts
+[The Big Film Database](https://github.com/dxdatabase/Open-source-film-database) © 2018 Dxdatabase
+and [Antoine Merino’s extension](https://github.com/Merinorus/Open-source-film-database).
+It is distributed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+Names were selected, normalized and merged with additional labels, speeds and aliases.
+For database records, use the line number in the specified Git blob. For packaging records,
+use the item index in [dekuNukem’s Film Packaging Archive](https://github.com/dekuNukem/Film-Packaging).
+Numeric source references index the URLs in the data file. No scans are redistributed.
+
 ## Install RollVault
 
 On an iPhone or iPad, open RollVault in Safari and choose **Share → Add to

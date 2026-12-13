@@ -92,7 +92,7 @@ export function VaultRollCard({
           {roll._count.photos} {roll._count.photos === 1 ? "frame" : "frames"}
         </p>
 
-        {roll.filmStock || roll.camera || roll.lens || roll.iso || roll.lab ? (
+        {roll.filmStock || roll.filmFormat || roll.frameSize || roll.camera || roll.lens || roll.iso || roll.lab ? (
           <FilmMeta roll={roll} className="mt-2" limit={2} />
         ) : roll.description ? (
           <p className="mt-1.5 line-clamp-1 text-sm text-text-subtle">

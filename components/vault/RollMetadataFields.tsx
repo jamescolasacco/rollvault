@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { Field, Input } from "@/components/ui/Field";
 import { filmCameras } from "@/lib/filmCameras";
 import { filmStocks } from "@/lib/filmStocks";
+import { filmFormats, frameSizes } from "@/lib/filmFormats";
 import type { SuggestionField } from "@/lib/metadataSearch";
 import { MetadataInput } from "./MetadataInput";
 
@@ -31,6 +32,7 @@ export function RollMetadataFields({
   // Only replace a speed filled by this form. An existing roll may have
   // been deliberately rated differently, so its saved ISO is protected.
   const automatic = useRef(value.iso === null);
+  const sizes = useMemo(() => frameSizes(value.filmFormat), [value.filmFormat]);
 
   return (
     <fieldset className="min-w-0 rounded-lg border border-line p-4" disabled={disabled}>
@@ -65,6 +67,29 @@ export function RollMetadataFields({
             />
           )}
         </Field>
+        <MetadataInput
+          name="filmFormat"
+          label="Film format"
+          value={value.filmFormat}
+          catalog={filmFormats}
+          placeholder="35mm, 120, 4×5…"
+          onChange={(filmFormat, selection) => {
+            const previous = value.frameSize;
+            // Clear a known preset only on an explicit, incompatible format
+            // selection. Keep custom sizes and partial typing intact.
+            const incompatible = selection && previous && frameSizes(null).some((s) => s.name === previous)
+              && !frameSizes(filmFormat).some((s) => s.name === previous);
+            onChange({ filmFormat: filmFormat || null, ...(incompatible && { frameSize: null }) });
+          }}
+        />
+        <MetadataInput
+          name="frameSize"
+          label="Frame size"
+          value={value.frameSize}
+          catalog={sizes}
+          placeholder={sizes.length ? sizes[0].name : "Optional"}
+          onChange={(frameSize) => onChange({ frameSize: frameSize || null })}
+        />
         <MetadataInput
           name="camera"
           label="Camera"

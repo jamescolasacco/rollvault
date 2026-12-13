@@ -1,8 +1,13 @@
 # Deploying RollVault
 
-This update has **no database schema changes** relative to `a7f39d2`.
-It requires no reset, database push, seed or image backfill.
-Enabling two-factor authentication requires a fresh sign-in.
+## Release from GitHub
+
+Push the reviewed commits to [`main`](https://github.com/jamescolasacco/rollvault/commits/main) first. The VPS checkout tracks `origin/main`. Start with a clean working tree on `main`, run `git fetch origin main`, and check that `git rev-parse origin/main` matches the intended release. Stage and test that exact revision in a separate directory. At cutover, fetch again, verify the revision is unchanged, and run `git merge --ff-only origin/main`. This splits a fast-forward pull into two steps so the service only runs a tested commit. Verify `git rev-parse HEAD origin/main` prints the same commit twice after deployment.
+
+## Film format upgrade
+
+Existing vaults upgrading from `23ca338` need two optional text columns on Roll.
+After backing up and stopping RollVault, run `npx --no-install prisma db execute --schema prisma/schema.prisma --file prisma/film-format.sql` once against the existing database before starting the new build. Verify both columns with `PRAGMA table_info("Roll")`. Skip this step on new databases created from the updated schema. No reset or backfill is needed. Older builds can safely ignore the new columns.
 
 ## Prepare
 
@@ -11,7 +16,7 @@ Enabling two-factor authentication requires a fresh sign-in.
 3. Build in a separate directory at the release revision with `npm ci --include=dev`, `npx --no-install prisma generate`, and `npm run build`. Use a disposable database for staging. Do not run a second app against the live database for testing.
 4. Check the new homepage, demo, and login on a separate loopback port before replacing the running build. Keep the old code, dependencies, and build available for rollback.
 5. Stop only the RollVault service, switch code and build, retain the existing environment, database and uploads in place, and restart. Verify the public homepage, a known public profile, and redirection from the signed-out vault.
-6. To roll back this code-only release, switch the code, dependencies, and build back together, then restart. **Do not restore an older database over new user activity.**
+6. To roll back this release, switch the code, dependencies, and build back together, then restart. **Do not restore an older database over new user activity.**
 
 ## Account lifecycle
 

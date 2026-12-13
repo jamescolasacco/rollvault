@@ -38,6 +38,8 @@ export default async function VaultPage() {
           showOnProfile: true,
           archives: { where: { showOnProfile: false }, select: { id: true }, take: 1 },
           filmStock: true,
+          filmFormat: true,
+          frameSize: true,
           camera: true,
           lens: true,
           iso: true,

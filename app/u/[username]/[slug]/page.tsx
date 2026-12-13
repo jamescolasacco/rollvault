@@ -41,6 +41,8 @@ const getRoll = cache(async (username: string, slug: string) => {
       dateDeveloped: true,
       createdAt: true,
       filmStock: true,
+      filmFormat: true,
+      frameSize: true,
       camera: true,
       lens: true,
       iso: true,
@@ -65,7 +67,7 @@ export async function generateMetadata({
 
   const description =
     roll.description ||
-    [roll.filmStock, roll.camera].filter(Boolean).join(" · ") ||
+    [roll.filmStock, roll.filmFormat, roll.frameSize, roll.camera].filter(Boolean).join(" · ") ||
     `${roll.photos.length} ${roll.photos.length === 1 ? "frame" : "frames"} by @${username} on RollVault.`;
 
   const cover = roll.coverImage || (roll.photos[0] ? imageSrc(roll.photos[0], "display") : undefined);

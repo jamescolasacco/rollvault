@@ -48,6 +48,8 @@ model Roll {
   // previously had nowhere to live but unstructured prose in `description`.
   // All optional: a roll is still valid with none of it filled in.
   filmStock     String?
+  filmFormat    String?
+  frameSize     String?
   camera        String?
   lens          String?
   iso           Int?

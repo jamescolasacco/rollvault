@@ -4,6 +4,8 @@ const fields = {
   title: 120,
   description: 600,
   filmStock: 80,
+  filmFormat: 80,
+  frameSize: 80,
   camera: 80,
   lens: 80,
   lab: 80,
@@ -19,6 +21,8 @@ export function parseNewRoll(form: FormData) {
     title: form.get("title"),
     description: form.get("description"),
     filmStock: form.get("filmStock"),
+    filmFormat: form.get("filmFormat"),
+    frameSize: form.get("frameSize"),
     camera: form.get("camera"),
     lens: form.get("lens"),
     lab: form.get("lab"),
@@ -47,7 +51,7 @@ export function parseRollDetails(body: unknown): RollPatch {
     }
     const text = value?.trim() ?? "";
     if (text.length > fields[field]) {
-      return { error: `Use at most ${fields[field]} characters for ${field === "filmStock" ? "film stock" : field}.` };
+      return { error: `Use at most ${fields[field]} characters for ${field.replace(/[A-Z]/g, (c) => " " + c.toLowerCase())}.` };
     }
     if (field === "title") {
       if (!text) return { error: "A roll needs a title." };

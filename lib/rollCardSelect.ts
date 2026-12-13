@@ -8,6 +8,8 @@ export const ROLL_CARD_SELECT = {
   description: true,
   coverImage: true,
   filmStock: true,
+  filmFormat: true,
+  frameSize: true,
   camera: true,
   lens: true,
   iso: true,

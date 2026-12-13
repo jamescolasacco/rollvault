@@ -2,6 +2,8 @@ import { cn } from "@/lib/cn";
 
 export interface FilmMetaFields {
   filmStock?: string | null;
+  filmFormat?: string | null;
+  frameSize?: string | null;
   camera?: string | null;
   lens?: string | null;
   iso?: number | null;
@@ -11,8 +13,7 @@ export interface FilmMetaFields {
 /**
  * Film metadata, rendered as a quiet inline list.
  *
- * Kept typographic rather than badged: on a roll with all five fields filled
- * in, five pill-shaped chips would out-shout the photograph they describe.
+ * Group the film and format so compact cards still show the camera.
  */
 export function FilmMeta({
   roll,
@@ -31,7 +32,8 @@ export function FilmMeta({
   // Ordered by what identifies a roll fastest, because dense cards truncate
   // to the first two. ISO carries its own prefix — a bare "400" beside
   // "Superia 400" reads as a duplicated stock name rather than a speed.
-  if (roll.filmStock) entries.push({ label: "Film", value: roll.filmStock });
+  const film = [roll.filmStock, roll.filmFormat, roll.frameSize].filter(Boolean).join(" · ");
+  if (film) entries.push({ label: "Film", value: film });
   if (roll.camera) entries.push({ label: "Camera", value: roll.camera });
   if (roll.lens) entries.push({ label: "Lens", value: roll.lens });
   if (roll.iso) entries.push({ label: "Speed", value: `ISO ${roll.iso}` });

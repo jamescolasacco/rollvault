@@ -1,14 +1,15 @@
 import type { Roll } from "@prisma/client";
 
-export type SuggestionField = "filmStock" | "camera" | "lens" | "lab";
+export type SuggestionField = "filmStock" | "filmFormat" | "frameSize" | "camera" | "lens" | "lab";
 export type MetadataHistory = Record<SuggestionField, string[]>;
-export type CatalogEntry = { name: string; aliases?: string[]; iso?: number };
+export type CatalogEntry = { name: string; aliases?: string[]; iso?: number; detail?: string; featured?: boolean };
 export type Suggestion = CatalogEntry & { recent: boolean };
 
 // "ae1", "AE-1" and "ae 1" should find the same camera. Keep the original
 // text for display and saving, including non-Latin custom names.
 function words(text: string) {
   return text.normalize("NFKD").toLowerCase().replace(/\p{M}/gu, "")
+    .replace(/×/g, "x")
     .replace(/\+/g, " plus ")
     .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
@@ -28,7 +29,10 @@ export function recentMetadata(rolls: Pick<Roll, SuggestionField>[]): MetadataHi
     }
     return Array.from(seen.values());
   }
-  return { filmStock: values("filmStock"), camera: values("camera"), lens: values("lens"), lab: values("lab") };
+  return {
+    filmStock: values("filmStock"), filmFormat: values("filmFormat"), frameSize: values("frameSize"),
+    camera: values("camera"), lens: values("lens"), lab: values("lab"),
+  };
 }
 
 // Build once per field. The menu never needs to query a server as you type.
@@ -63,11 +67,15 @@ export function buildSuggestions(catalog: CatalogEntry[], recent: string[]) {
     const matches: { item: Suggestion; score: number }[] = [];
     for (const { item, suffixes, terms } of index) {
       let score;
-      if (suffixes.includes(compact)) score = 4;
+      if (suffixes[0] === compact) score = 6;
+      else if (suffixes.includes(compact)) score = 4;
       else if (suffixes.some((name) => name.startsWith(compact))) score = 3;
       else if (tokens.every((token) => terms.some((term) => term.startsWith(token)))) score = 2;
       else if (compact.length >= 3 && tokens.every((token) => terms.some((term) => term.includes(token)))) score = 1;
       else continue;
+      // Popular stocks should surface for short queries like "gold", ahead
+      // of obscure labels that happen to end with that word.
+      if (score >= 3 && score <= 4 && item.featured) score += 1;
       matches.push({ item, score });
     }
     // Stable sort keeps recent entries first within the same match quality.
@@ -79,7 +87,7 @@ type SearchableRoll = Pick<Roll, "title"> &
   Partial<Pick<Roll, SuggestionField | "description" | "iso">>;
 
 export function matchesRollSearch(roll: SearchableRoll, query: string) {
-  const values = [roll.title, roll.description, roll.filmStock, roll.camera, roll.lens, roll.lab,
+  const values = [roll.title, roll.description, roll.filmStock, roll.filmFormat, roll.frameSize, roll.camera, roll.lens, roll.lab,
     roll.iso && `ISO ${roll.iso}`].filter((value): value is string => Boolean(value));
   const needle = words(query);
   if (!needle) return values.some((value) => value.includes(query.trim()));

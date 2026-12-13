@@ -1,4 +1,6 @@
-type FilmStock = { name: string; iso?: number; aliases?: string[] };
+import archive from "../public/film-archive.json";
+
+type FilmStock = { name: string; iso?: number; aliases?: string[]; featured?: boolean };
 
 function stock(name: string, iso?: number, ...aliases: string[]): FilmStock {
   return aliases.length ? { name, iso, aliases } : { name, iso };
@@ -7,10 +9,10 @@ function stock(name: string, iso?: number, ...aliases: string[]): FilmStock {
 // Box speeds, not measured sensitivities or recommended push/pull settings.
 // Leave stocks with no single box rating for the photographer.
 // Include discontinued emulsions so older scans are as easy to catalogue.
-export const filmStocks: FilmStock[] = [
+const favorites: FilmStock[] = [
   stock("Kodak Portra 400", 400, "Portra 400 Professional"),
   stock("Kodak Gold 200", 200, "GB 200"),
-  stock("Ilford HP5 Plus", 400, "HP5+", "HP5 400"),
+  stock("Ilford HP5 Plus", 400, "HP5", "HP5+", "HP5 400"),
   stock("Kodak UltraMax 400", 400, "Ultra Max", "GC 400"),
   stock("Fujifilm 400", 400, "Fuji 400", "Fujicolor 400"),
   stock("CineStill 800T", 800, "800 Tungsten"),
@@ -22,7 +24,7 @@ export const filmStocks: FilmStock[] = [
   stock("Kodak Ektar 100", 100),
   stock("Fujifilm 200", 200, "Fuji 200"),
   stock("Fujifilm Superia X-TRA 400", 400, "Superia 400", "Fujicolor Superia Xtra 400"),
-  stock("Ilford FP4 Plus", 125, "FP4+", "FP4 125"),
+  stock("Ilford FP4 Plus", 125, "FP4", "FP4+", "FP4 125"),
   stock("CineStill 400D", 400, "400 Dynamic"),
   stock("Kodak T-Max 400", 400, "400TMY", "TMY-2"),
   stock("Kodak Ektachrome E100", 100, "Ektachrome 100"),
@@ -62,7 +64,7 @@ export const filmStocks: FilmStock[] = [
   stock("Fujifilm Neopan 400CN", 400),
   stock("Fujifilm Neopan 1600", 1600, "Super Presto"),
   stock("Fomapan 100 Classic", 100, "Foma 100"),
-  stock("Fomapan 200 Creative", 200, "Foma 200"),
+  stock("Fomapan 200 Creative", 200, "Fomapan T200", "Foma 200"),
   stock("Fomapan 400 Action", 400, "Foma 400"),
   stock("Fomapan R 100", 100, "Foma Reversal"),
   stock("Foma Retropan 320 Soft", 320),
@@ -92,7 +94,7 @@ export const filmStocks: FilmStock[] = [
   stock("Adox Scala 160", 160),
   stock("ORWO Wolfen NP100", 100),
   stock("ORWO Wolfen P400", 400),
-  stock("ORWO Wolfen UN54", 100),
+  stock("ORWO Wolfen UN54", 100, "FilmoTec UN54", "Wittner B&W 54"),
   stock("Street Candy ATM 400", 400),
   stock("Film Washi A", 12),
   stock("Film Washi D", 500),
@@ -165,10 +167,10 @@ export const filmStocks: FilmStock[] = [
   stock("Kodak Eastman Double-X", undefined, "5222", "7222", "Kodak Double X"),
   stock("Kodak Ektachrome 100D", 100, "5294", "7294"),
   stock("Kodak Tri-X Reversal", undefined, "7266"),
-  stock("Fujifilm Eterna 250D", 250),
-  stock("Fujifilm Eterna 400T", 400),
-  stock("Fujifilm Eterna 500T", 500),
-  stock("Fujifilm Reala 500D", 500),
+  stock("Fujifilm Eterna 250D", 250, "8563", "8663"),
+  stock("Fujifilm Eterna 400T", 400, "8583", "8683"),
+  stock("Fujifilm Eterna 500T", 500, "8573", "8673"),
+  stock("Fujifilm Reala 500D", 500, "8592", "8692"),
   stock("Reflx Lab 50D", 50),
   stock("Reflx Lab 100D", 100),
   stock("Reflx Lab 200T", 200),
@@ -183,7 +185,7 @@ export const filmStocks: FilmStock[] = [
   stock("Kodak Kodachrome 200", 200, "K200"),
   stock("Kodak Gold 100", 100),
   stock("Kodak Gold 400", 400),
-  stock("Kodak Gold 800", 800),
+  stock("Kodak Gold 800", 800, "Gold Max 800"),
   stock("Kodak Ektar 25", 25),
   stock("Kodak Portra 160NC", 160, "Portra 160 Natural Color"),
   stock("Kodak Portra 160VC", 160, "Portra 160 Vivid Color"),
@@ -223,3 +225,10 @@ export const filmStocks: FilmStock[] = [
   stock("Agfa Ultra 100", 100),
   stock("Agfa Scala 200x", 200),
 ];
+
+// Extra named products are maintained separately with line-level provenance
+// and credit in the downloadable archive. They include regional box labels.
+export const filmStocks: FilmStock[] = favorites.map((item) => ({ ...item, featured: true }));
+for (const [name, iso, , ...aliases] of archive.films as [string, number | null, number | string, ...string[]][]) {
+  filmStocks.push(stock(name, iso ?? undefined, ...aliases));
+}
