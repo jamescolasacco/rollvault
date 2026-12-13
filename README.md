@@ -16,6 +16,17 @@ RollVault is a beautiful, minimalist digital archive for analog photographers. O
 *   **Command Palette:** ⌘K to jump to any roll or archive.
 *   **Account Security:** Email verification, optional authenticator app MFA (TOTP), password reset, and login via email or username.
 
+## Lens suggestions
+
+The lens field shows your most recently used lenses first. While any recent entry matches,
+only those matches appear. Once you type three letters or digits with no match in your history,
+RollVault looks for model names locally. Add a focal length or aperture to narrow broad searches.
+You can always save your own text, including a custom lens or an unbranded focal length.
+
+The [lens catalog](lib/filmLenses.json) records each model's name, a zero-based index into
+the sources list and any search aliases. References include manufacturer catalogs, historical
+lens tables, and the [CC0 Camera Gear Database](https://github.com/kapsikkum/camera-gear-database).
+
 ## Film catalog
 
 Record the film format separately from the stock. A roll of 120 can have 6×6, 6×7 or another frame size.

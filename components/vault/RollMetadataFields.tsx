@@ -6,6 +6,7 @@ import { filmCameras } from "@/lib/filmCameras";
 import { filmStocks } from "@/lib/filmStocks";
 import { filmFormats, frameSizes } from "@/lib/filmFormats";
 import type { SuggestionField } from "@/lib/metadataSearch";
+import { LensInput } from "./LensInput";
 import { MetadataInput } from "./MetadataInput";
 
 export type RollMetadata = Record<SuggestionField, string | null> & {
@@ -13,13 +14,6 @@ export type RollMetadata = Record<SuggestionField, string | null> & {
   dateDeveloped: string | null;
 };
 
-const lenses = [
-  "50mm f/1.8", "50mm f/1.4", "35mm f/2", "28mm f/2.8", "35mm f/2.8",
-  "50mm f/2", "40mm f/2.8", "85mm f/1.8", "24mm f/2.8", "35mm f/1.4",
-  "28mm f/2", "35mm f/3.5", "40mm f/1.7", "45mm f/2", "50mm f/1.2",
-  "55mm f/1.8", "58mm f/2", "75mm f/3.5", "80mm f/2.8", "105mm f/2.4",
-  "105mm f/2.5", "135mm f/2.8", "135mm f/3.5", "200mm f/4",
-].map((name) => ({ name }));
 const labs = [{ name: "Home", aliases: ["self developed", "DIY"] }];
 
 export function RollMetadataFields({
@@ -98,14 +92,7 @@ export function RollMetadataFields({
           placeholder="Canon AE-1"
           onChange={(camera) => onChange({ camera: camera || null })}
         />
-        <MetadataInput
-          name="lens"
-          label="Lens"
-          value={value.lens}
-          catalog={lenses}
-          placeholder="50mm f/1.4"
-          onChange={(lens) => onChange({ lens: lens || null })}
-        />
+        <LensInput value={value.lens} onChange={(lens) => onChange({ lens: lens || null })} />
         <MetadataInput
           name="lab"
           label="Developed at"

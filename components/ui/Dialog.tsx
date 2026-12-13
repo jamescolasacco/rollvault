@@ -72,6 +72,12 @@ export function Dialog({
 
             <DialogPrimitive.Content
               {...focus}
+              onEscapeKeyDown={(event) => {
+                // Radix listens during capture, before inline suggestions handle Escape.
+                if (event.target instanceof Element && event.target.closest("[data-escape-dismiss]")) {
+                  event.preventDefault();
+                }
+              }}
               asChild
               forceMount
               {...(!description && { "aria-describedby": undefined })}
