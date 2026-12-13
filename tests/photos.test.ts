@@ -69,9 +69,9 @@ test("concurrent frames, retries, stale reorders, unlisting and legacy covers", 
     const context = params(roll.id);
     const scan = await sharp({ create: { width: 32, height: 64, channels: 3, background: "teal" } })
       .jpeg().withMetadata({ orientation: 6 }).toBuffer();
-    const send = async (index: number, key = randomUUID()) => {
+    const send = async (index: number, key = randomUUID(), rollId = roll.id) => {
       const form = new FormData();
-      form.append("rollId", roll.id);
+      form.append("rollId", rollId);
       form.append("orderIndex", String(index));
       form.append("uploadId", key);
       form.append("file", new File([new Uint8Array(scan)], "test.jpg", { type: "image/jpeg" }));
@@ -119,6 +119,15 @@ test("concurrent frames, retries, stale reorders, unlisting and legacy covers", 
     assert.equal((await readdir(UPLOAD_DIR)).length, 3, "retain files used as another roll's cover");
     assert.equal((await uncover(request({}), params(next.id))).status, 200);
     assert.deepEqual(await readdir(UPLOAD_DIR), []);
+
+    // Multiple dropped batches can finish together. Only the database writes
+    // need to queue. A retried frame must retain the original position.
+    const batch = await prisma.roll.create({ data: { userId, title: "Concurrent batch" } });
+    const keys = Array.from({ length: 6 }, () => randomUUID());
+    const burst = await Promise.all([...keys, ...keys].map((id, i) => send(i % keys.length, id, batch.id)));
+    assert.equal(new Set(burst.map(photo => photo.id)).size, keys.length);
+    assert.deepEqual(burst.map(photo => photo.orderIndex), [0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5]);
+    assert.equal((await readdir(UPLOAD_DIR)).length, 3 * keys.length);
   } finally {
     process.chdir(project);
     await prisma.$disconnect();

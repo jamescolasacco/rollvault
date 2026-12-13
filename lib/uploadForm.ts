@@ -14,13 +14,15 @@ export async function readUploadForm(req: Request, maxFileBytes = MAX_FILE_SIZE_
   if (!req.body) return invalid();
 
   let bytes = 0;
+  // Reject the parser without cancelling the upstream multipart encoder.
+  // Node can otherwise try to close the already-cancelled stream a second time.
   const bounded = req.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {
       bytes += chunk.byteLength;
       if (bytes > maxBodyBytes) controller.error(new Error("Upload too large"));
       else controller.enqueue(chunk);
     },
-  }));
+  }), { preventCancel: true });
 
   try {
     return await new Response(bounded, { headers: req.headers }).formData();
