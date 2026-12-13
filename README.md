@@ -10,7 +10,7 @@ RollVault is a beautiful, minimalist digital archive for analog photographers. O
 *   **Public Profiles:** A sleek public profile page where you can share your entire portfolio (`rollvault.io/u/username`).
 *   **Archives:** Organize your rolls into thematic collections (e.g., "Summer '23", "Portraits").
 *   **Drag & Drop Uploading:** Batch upload high-res scans with per-file progress and per-file retry.
-*   **Film Metadata:** Record the stock, camera, lens, box speed and lab for each roll — and search your vault by any of them.
+*   **Film Metadata** — Search film stocks and cameras by name, model or shorthand as you create or edit a roll. Pick a stock to fill its ISO, reuse recent lenses and labs, or enter your own details. Search your vault by any of these fields.
 *   **Cover Customization:** Set custom cover images or let RollVault automatically select the first frame.
 *   **Live Vault Metrics:** Keep track of your total frames, rolls, and archives.
 *   **Command Palette:** ⌘K to jump to any roll or archive.

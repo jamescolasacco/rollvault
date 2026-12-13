@@ -3,15 +3,16 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { ListChecks, Plus } from "lucide-react";
+import type { FilmMetaFields } from "@/components/gallery/FilmMeta";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/Field";
 import { toast } from "@/components/ui/Toast";
+import { matchesRollSearch } from "@/lib/metadataSearch";
 
-type Choice = {
+type Choice = FilmMetaFields & {
   id: string;
   title: string;
-  filmStock: string | null;
   shared: boolean;
   _count: { photos: number };
 };
@@ -34,14 +35,16 @@ export function ManageRolls({
   const [saving, setSaving] = React.useState(false);
   const [refreshing, startTransition] = React.useTransition();
   const [error, setError] = React.useState<string | null>(null);
-  const included = new Set(includedIds);
+  const included = React.useMemo(() => new Set(includedIds), [includedIds]);
   const addRollIds = [...changes].filter((id) => !included.has(id));
   const removeRollIds = [...changes].filter((id) => included.has(id));
   const count = included.size + addRollIds.length - removeRollIds.length;
-  const needle = query.trim().toLowerCase();
-  const visible = rolls
-    .filter((roll) => [roll.title, roll.filmStock].some((text) => text?.toLowerCase().includes(needle)))
-    .sort((a, b) => Number(included.has(b.id)) - Number(included.has(a.id)));
+  const needle = query.trim();
+  const visible = React.useMemo(() => {
+    return rolls
+      .filter((roll) => !needle || matchesRollSearch(roll, needle))
+      .sort((a, b) => Number(included.has(b.id)) - Number(included.has(a.id)));
+  }, [rolls, needle, included]);
 
   const save = async () => {
     if (saving || !changes.size) return;
@@ -103,8 +106,8 @@ export function ManageRolls({
         <div className="space-y-3">
           <Input
             type="search"
-            aria-label="Search rolls"
-            placeholder="Search by title or film stock…"
+            aria-label="Search rolls by title, film stock, camera, lens, ISO or lab"
+            placeholder="Title, film, camera, ISO…"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
@@ -129,6 +132,10 @@ export function ManageRolls({
                   <span className="block text-sm font-medium [overflow-wrap:anywhere]">{roll.title}</span>
                   <span className="block text-xs text-text-muted [overflow-wrap:anywhere]">
                     {roll.filmStock && `${roll.filmStock} · `}
+                    {roll.camera && `${roll.camera} · `}
+                    {needle && roll.lens && `${roll.lens} · `}
+                    {needle && roll.iso && `ISO ${roll.iso} · `}
+                    {needle && roll.lab && `${roll.lab} · `}
                     {roll._count.photos} {roll._count.photos === 1 ? "frame" : "frames"}
                     {!roll.shared && " · Hidden on shared page"}
                   </span>
@@ -136,7 +143,10 @@ export function ManageRolls({
               </label>
             ))}
           </div>
-          <p role="status" className="text-xs text-text-muted">{count} of {rolls.length} selected</p>
+          <p role="status" className="text-xs text-text-muted">
+            {needle && `${visible.length} ${visible.length === 1 ? "match" : "matches"} · `}
+            {count} of {rolls.length} selected
+          </p>
           {error && <p role="alert" className="text-sm text-critical">{error}</p>}
         </div>
       </Dialog>

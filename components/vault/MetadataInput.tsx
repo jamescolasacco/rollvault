@@ -1,0 +1,173 @@
+"use client";
+
+import { useContext, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import * as Popover from "@radix-ui/react-popover";
+import { ChevronDown, History } from "lucide-react";
+import { Input, Label } from "@/components/ui/Field";
+import { HistoryContext } from "./MetadataHistory";
+import { buildSuggestions, type CatalogEntry, type SuggestionField } from "@/lib/metadataSearch";
+import { cn } from "@/lib/cn";
+
+const PAGE_SIZE = 20;
+
+export function MetadataInput({
+  name, label, placeholder, value, catalog, onChange,
+}: {
+  name: SuggestionField;
+  label: string;
+  placeholder: string;
+  value: string | null;
+  catalog: CatalogEntry[];
+  onChange: (text: string, selection?: CatalogEntry) => void;
+}) {
+  const id = useId();
+  const listId = id + "-list";
+  const anchor = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const recent = useContext(HistoryContext)[name];
+  const search = useMemo(() => buildSuggestions(catalog, recent), [catalog, recent]);
+  const [open, setOpen] = useState(false);
+  const [browse, setBrowse] = useState(false);
+  const [active, setActive] = useState(-1);
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const query = browse ? "" : value ?? "";
+  const options = useMemo(() => open ? search(query) : [], [open, search, query]);
+  const expanded = open && options.length > 0;
+
+  useLayoutEffect(() => {
+    if (list.current) list.current.scrollTop = 0;
+  }, [query]);
+
+  function toggle(next: boolean) {
+    setOpen(next);
+    setBrowse(false);
+    setActive(-1);
+    setLimit(PAGE_SIZE);
+  }
+
+  function select(option: CatalogEntry) {
+    onChange(option.name, option);
+    input.current?.focus({ preventScroll: true });
+    toggle(false);
+  }
+
+  return (
+    <div className="min-w-0 space-y-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Popover.Root open={expanded} onOpenChange={toggle}>
+        <Popover.Anchor asChild>
+          <div ref={anchor} className="relative">
+            <Input
+              ref={input}
+              id={id}
+              name={name}
+              placeholder={placeholder}
+              maxLength={80}
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              className="pr-10"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={expanded}
+              aria-controls={expanded ? listId : undefined}
+              aria-activedescendant={options[active] ? listId + active : undefined}
+              value={value ?? ""}
+              onFocus={() => toggle(true)}
+              onClick={() => toggle(true)}
+              onChange={(event) => {
+                onChange(event.target.value);
+                toggle(true);
+              }}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing) return;
+                if (event.key === "Tab") return toggle(false);
+                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                  const count = open ? options.length : search(value ?? "").length;
+                  if (!count) return;
+                  event.preventDefault();
+                  const down = event.key === "ArrowDown";
+                  const next = active < 0 ? (down ? 0 : count - 1) : (active + (down ? 1 : -1) + count) % count;
+                  setOpen(true);
+                  if (next >= limit) setLimit(next + PAGE_SIZE);
+                  setActive(next);
+                  requestAnimationFrame(() => {
+                    document.getElementById(listId + next)?.scrollIntoView({ block: "nearest" });
+                  });
+                } else if (event.key === "Enter" && open) {
+                  // Preserve a custom entry unless the user highlighted a result.
+                  event.preventDefault();
+                  if (options[active]) select(options[active]);
+                  else toggle(false);
+                }
+              }}
+            />
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label={`${expanded ? "Hide" : "Show"} ${label.toLowerCase()} suggestions`}
+              className="absolute inset-y-0 right-0 grid w-10 place-items-center text-text-faint hover:text-text"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                input.current?.focus();
+                toggle(!expanded);
+                setBrowse(!expanded);
+              }}
+            >
+              <ChevronDown size={15} className={cn("transition-transform", expanded && "rotate-180")} />
+            </button>
+          </div>
+        </Popover.Anchor>
+        <Popover.Portal>
+          <Popover.Content
+            ref={list}
+            role="listbox"
+            id={listId}
+            aria-label={label}
+            align="start"
+            sideOffset={5}
+            collisionPadding={12}
+            hideWhenDetached
+            onScroll={(event) => {
+              const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
+              if (limit < options.length && scrollHeight - scrollTop - clientHeight < 120) {
+                setLimit(limit + PAGE_SIZE);
+              }
+            }}
+            onOpenAutoFocus={(event) => event.preventDefault()}
+            onCloseAutoFocus={(event) => event.preventDefault()}
+            onInteractOutside={(event) => {
+              if (anchor.current?.contains(event.target as Node)) event.preventDefault();
+            }}
+            className="z-[120] w-[var(--radix-popover-trigger-width)] max-h-[min(16rem,var(--radix-popover-content-available-height))] overflow-y-auto overscroll-contain rounded-lg border border-line-strong bg-surface-overlay p-1 shadow-elev-4"
+          >
+            {options.slice(0, limit).map((item, i) => (
+              <div
+                key={item.name}
+                role="option"
+                id={listId + i}
+                aria-selected={active === i}
+                aria-posinset={i + 1}
+                aria-setsize={options.length}
+                onMouseDown={(event) => event.preventDefault()}
+                onPointerMove={(event) => {
+                  if (event.pointerType === "mouse") setActive(i);
+                }}
+                onClick={() => select(item)}
+                className={cn(
+                  "flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm sm:min-h-10",
+                  active === i && "bg-surface-active"
+                )}
+              >
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.name}</span>
+                {item.recent && <History size={14} className="shrink-0 text-text-faint" aria-label="Recently used" />}
+                {item.iso && <span className="shrink-0 font-mono text-[11px] text-text-muted">ISO {item.iso}</span>}
+              </div>
+            ))}
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+    </div>
+  );
+}

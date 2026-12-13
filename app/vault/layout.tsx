@@ -1,6 +1,8 @@
 import { requireVaultSession } from "@/lib/vaultSession";
 import { prisma } from "@/lib/prisma";
 import { VaultChrome } from "@/components/vault/VaultChrome";
+import { MetadataHistoryProvider } from "@/components/vault/MetadataHistory";
+import { recentMetadata } from "@/lib/metadataSearch";
 import type { PaletteItem } from "@/components/vault/CommandPalette";
 
 export default async function VaultLayout({
@@ -49,7 +51,9 @@ export default async function VaultLayout({
       <VaultChrome username={session.user.name} items={paletteItems} />
       {/* Bottom padding clears the mobile tab bar. */}
       <main id="vault-content" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-6 sm:px-6 sm:pb-16 sm:pt-8">
-        {children}
+        <MetadataHistoryProvider history={recentMetadata(rolls)}>
+          {children}
+        </MetadataHistoryProvider>
       </main>
     </div>
   );

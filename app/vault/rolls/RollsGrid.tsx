@@ -7,6 +7,7 @@ import { GridToolbar } from "@/components/vault/GridToolbar";
 import { EmptyState } from "@/components/ui/primitives";
 import { Reveal } from "@/components/ui/Reveal";
 import { VaultRollCard, type VaultRoll } from "@/components/vault/VaultCards";
+import { matchesRollSearch } from "@/lib/metadataSearch";
 
 type SortKey = "updatedAt" | "dateDeveloped" | "title" | "frames";
 
@@ -29,16 +30,8 @@ export default function RollsGrid({ initialRolls }: { initialRolls: Roll[] }) {
   const [ascending, setAscending] = React.useState(false);
 
   const visible = React.useMemo(() => {
-    const needle = query.trim().toLowerCase();
-
-    // Film metadata is searchable too — "portra" or "AE-1" is often how you
-    // remember a roll, and it previously matched nothing.
-    const filtered = needle
-      ? initialRolls.filter((roll) =>
-          [roll.title, roll.description, roll.filmStock, roll.camera, roll.lens, roll.lab, roll.iso && `ISO ${roll.iso}`]
-            .filter(Boolean)
-            .some((field) => String(field).toLowerCase().includes(needle))
-        )
+    const filtered = query.trim()
+      ? initialRolls.filter((roll) => matchesRollSearch(roll, query))
       : initialRolls;
 
     const time = (value: string | Date | null) =>

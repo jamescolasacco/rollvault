@@ -59,12 +59,14 @@ export async function PATCH(
         if (ownedCount !== archiveIds.length) {
           return NextResponse.json({ error: "Unknown archive." }, { status: 403 });
         }
-        data.archives = { set: archiveIds.map((archiveId) => ({ id: archiveId })) };
       }
 
       const updated = await tx.roll.update({
         where: { id },
-        data,
+        data: {
+          ...data,
+          ...(archiveIds && { archives: { set: archiveIds.map((id) => ({ id })) } }),
+        },
         include: { archives: { select: { id: true, title: true, showOnProfile: true } } },
       });
 

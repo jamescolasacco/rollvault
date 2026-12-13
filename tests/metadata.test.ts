@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import test from "node:test";
+import { filmCameras } from "../lib/filmCameras";
+import { filmStocks } from "../lib/filmStocks";
+import { buildSuggestions, matchesRollSearch, recentMetadata } from "../lib/metadataSearch";
+import { parseNewRoll } from "../lib/rollDetails";
+import { setupDatabase } from "./database";
+
+test("model numbers, regional names, film codes and box speeds are searchable", () => {
+  const films = buildSuggestions(filmStocks, []);
+  const cameras = buildSuggestions(filmCameras, []);
+  assert.equal(films("por")[0]?.name, "Kodak Portra 400");
+  assert.equal(films("kentmere400")[0]?.name, "Kentmere Pan 400");
+  assert.equal(films("400tx")[0]?.name, "Kodak Tri-X 400");
+  assert.equal(films("HP5+")[0]?.iso, 400);
+  assert.equal(films("ilford hp5 400")[0]?.name, "Ilford HP5 Plus");
+  assert.equal(films("cinestill bwxx")[0]?.iso, undefined);
+  assert.equal(cameras("ae1")[0]?.name, "Canon AE-1");
+  assert.equal(buildSuggestions(filmCameras, ["Canon AE-1 Program"])("ae1")[0]?.name, "Canon AE-1");
+  assert.equal(cameras("c35el")[0]?.name, "Konica C35 E&L");
+  assert.equal(cameras("").length, filmCameras.length);
+  assert.equal(films("").length, filmStocks.length);
+  assert.equal(cameras("konica c35el")[0]?.name, "Konica C35 E&L");
+  assert.equal(cameras("OM1")[0]?.name, "Olympus OM-1");
+  assert.equal(cameras("stylus epic")[0]?.name, "Olympus Mju II");
+  assert.equal(cameras("pc35 af")[0]?.name, "Pentax PC35AF");
+  assert.equal(cameras("lc-a")[0]?.name, "Lomo LC-A");
+  assert.equal(cameras("lc-a+")[0]?.name, "Lomo LC-A+");
+  assert.deepEqual(cameras("my handmade camera"), []);
+});
+
+test("recent suggestions retain catalog data, custom names and account boundaries", () => {
+  const row = { filmStock: "Kodak Portra 800", camera: "Canon AE-1", lens: "50mm", lab: " Café Lab " };
+  const history = recentMetadata([row, { ...row, camera: "canon ae1", lab: "Other" }]);
+  assert.deepEqual(history.camera, ["Canon AE-1"]);
+  const films = buildSuggestions(filmStocks, history.filmStock)("por");
+  assert.equal(films[0].iso, 800);
+  assert.equal(films.filter((item) => item.name === row.filmStock).length, 1);
+  assert.equal(buildSuggestions([], history.lab)("cafe")[0]?.name, "Café Lab");
+  assert.deepEqual(buildSuggestions([], recentMetadata([]).lab)("cafe"), []);
+});
+
+test("roll searches match multiple fields, punctuation and non-Latin names", () => {
+  const roll = { title: "京都", camera: "Canon AE-1", filmStock: "Kodak Tri-X 400", iso: 400, lens: "50mm f/1.8" };
+  assert.ok(matchesRollSearch(roll, "ae1 tri x ISO400"));
+  assert.ok(matchesRollSearch(roll, "京都 50mm f1.8"));
+  assert.ok(!matchesRollSearch(roll, "nikon 400"));
+});
+
+test("new rolls allow title only, reject invalid metadata and ignore forged ownership", () => {
+  const form = new FormData();
+  form.set("title", "Road trip");
+  form.set("userId", "another-user");
+  const result = parseNewRoll(form);
+  assert.ok("data" in result);
+  assert.equal(result.data.title, "Road trip");
+  assert.equal(result.data.iso, null);
+  assert.equal(result.data.showOnProfile, true);
+  assert.ok(!("userId" in result.data));
+  for (const [name, value] of [["camera", "x".repeat(81)], ["iso", "200.5"], ["dateDeveloped", "2026-02-29"]]) {
+    form.set(name, value);
+    assert.ok("error" in parseNewRoll(form));
+    form.delete(name);
+  }
+});
+
+test("creating and editing a roll persists free text and intentional ISO overrides", async (t) => {
+  await setupDatabase(t);
+  const load = createRequire(import.meta.url);
+  t.mock.method(load("next-auth/next"), "getServerSession", async () => ({ user: { id: "owner" } }));
+  t.mock.method(load("next/cache"), "revalidatePath", () => {});
+  const { prisma } = await import("../lib/prisma");
+  const { createRoll } = await import("../app/actions/roll");
+  const { PATCH } = await import("../app/api/rolls/[id]/route");
+  try {
+    await prisma.user.create({ data: {
+      id: "owner", username: "owner", email: "test@example.com", emailVerified: true, password: "stub",
+    } });
+    const form = new FormData();
+    const details = {
+      title: "Travel", filmStock: "Kentmere Pan 400", camera: "Konica C35 E&L",
+      iso: "800", lens: "My lens", lab: "Home", dateDeveloped: "2026-02-08", showOnProfile: "false",
+    };
+    for (const [field, value] of Object.entries(details)) form.set(field, value);
+    await assert.rejects(createRoll(null, form), /NEXT_REDIRECT/);
+    const saved = await prisma.roll.findFirstOrThrow();
+    assert.equal(saved.userId, "owner");
+    assert.equal(saved.showOnProfile, false);
+    assert.equal(saved.iso, 800);
+    assert.equal(saved.camera, details.camera);
+    assert.equal(saved.filmStock, details.filmStock);
+    assert.equal(saved.lens, details.lens);
+    assert.equal(saved.lab, details.lab);
+    assert.equal(saved.dateDeveloped?.toISOString().slice(0, 10), details.dateDeveloped);
+    const response = await PATCH(new Request("http://localhost", {
+      method: "PATCH", body: JSON.stringify({ filmStock: "Hand-rolled stock", camera: "", iso: 50 }),
+    }), { params: Promise.resolve({ id: saved.id }) });
+    assert.equal(response.status, 200);
+    const updated = await prisma.roll.findUniqueOrThrow({ where: { id: saved.id } });
+    assert.equal(updated.filmStock, "Hand-rolled stock");
+    assert.equal(updated.iso, 50);
+    assert.equal(updated.camera, null);
+    assert.equal(updated.lens, details.lens);
+  } finally {
+    await prisma.$disconnect();
+  }
+});

@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import type { Roll } from "@prisma/client";
 
 const fields = {
   title: 120,
@@ -9,9 +9,28 @@ const fields = {
   lab: 80,
 } as const;
 
+type EditableFields = Pick<Roll, keyof typeof fields | "iso" | "dateDeveloped" | "showOnProfile">;
 type RollPatch =
   | { error: string }
-  | { data: Prisma.RollUpdateInput; archiveIds?: string[] };
+  | { data: Partial<EditableFields>; archiveIds?: string[] };
+
+export function parseNewRoll(form: FormData) {
+  const parsed = parseRollDetails({
+    title: form.get("title"),
+    description: form.get("description"),
+    filmStock: form.get("filmStock"),
+    camera: form.get("camera"),
+    lens: form.get("lens"),
+    lab: form.get("lab"),
+    iso: form.get("iso"),
+    dateDeveloped: form.get("dateDeveloped"),
+    showOnProfile: form.get("showOnProfile") !== "false",
+  });
+  if ("error" in parsed) return parsed;
+  const { title, ...rest } = parsed.data;
+  if (!title) return { error: "A roll needs a title." };
+  return { data: { title, ...rest } };
+}
 
 /** Missing fields are preserved. Only explicit nulls or empty text clear a field. */
 export function parseRollDetails(body: unknown): RollPatch {
@@ -19,7 +38,7 @@ export function parseRollDetails(body: unknown): RollPatch {
     return { error: "Invalid roll details." };
   }
   const input = body as Record<string, unknown>;
-  const data: Prisma.RollUpdateInput = {};
+  const data: Partial<EditableFields> = {};
   for (const field of Object.keys(fields) as (keyof typeof fields)[]) {
     const value = input[field];
     if (value === undefined) continue;

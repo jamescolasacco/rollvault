@@ -7,24 +7,19 @@ import { Camera, Loader2, UploadCloud } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, Input, Label, Textarea } from "@/components/ui/Field";
+import { RollMetadataFields, type RollMetadata } from "@/components/vault/RollMetadataFields";
 import { SwitchField } from "@/components/ui/Switch";
 import { toast } from "@/components/ui/Toast";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { cn } from "@/lib/cn";
 import { ALLOWED_IMAGE_MIME_TYPES, validateUploadFile } from "@/lib/uploadLimits";
 
-export interface RollSettings {
+export interface RollSettings extends RollMetadata {
   id: string;
   title: string;
   description: string | null;
-  dateDeveloped: string | null;
   coverImage: string | null;
   showOnProfile: boolean;
-  filmStock: string | null;
-  camera: string | null;
-  lens: string | null;
-  iso: number | null;
-  lab: string | null;
   archiveIds: string[];
 }
 
@@ -376,95 +371,10 @@ export function RollSettingsDialog({
               )}
             </Field>
 
-            {/* Film metadata — the vocabulary this audience thinks in, which
-                previously had nowhere to live but the description. */}
-            <fieldset className="min-w-0 space-y-4 rounded-lg border border-line p-4">
-              <legend className="label-mono px-1">Film details</legend>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Field label="Film stock">
-                  {(props) => (
-                    <Input
-                      {...props}
-                      value={draft.filmStock ?? ""}
-                      onChange={(e) => set("filmStock", e.target.value)}
-                      placeholder="Kodak Portra 400"
-                      maxLength={80}
-                    />
-                  )}
-                </Field>
-
-                <Field label="Box speed">
-                  {(props) => (
-                    <Input
-                      {...props}
-                      type="number"
-                      inputMode="numeric"
-                      min={1}
-                      max={100000}
-                      value={draft.iso ?? ""}
-                      onChange={(e) =>
-                        set(
-                          "iso",
-                          e.target.value ? e.target.valueAsNumber : null
-                        )
-                      }
-                      placeholder="400"
-                    />
-                  )}
-                </Field>
-
-                <Field label="Camera">
-                  {(props) => (
-                    <Input
-                      {...props}
-                      value={draft.camera ?? ""}
-                      onChange={(e) => set("camera", e.target.value)}
-                      placeholder="Canon AE-1"
-                      maxLength={80}
-                    />
-                  )}
-                </Field>
-
-                <Field label="Lens">
-                  {(props) => (
-                    <Input
-                      {...props}
-                      value={draft.lens ?? ""}
-                      onChange={(e) => set("lens", e.target.value)}
-                      placeholder="50mm f/1.4"
-                      maxLength={80}
-                    />
-                  )}
-                </Field>
-
-                <Field label="Developed at">
-                  {(props) => (
-                    <Input
-                      {...props}
-                      value={draft.lab ?? ""}
-                      onChange={(e) => set("lab", e.target.value)}
-                      placeholder="Home / lab name"
-                      maxLength={80}
-                    />
-                  )}
-                </Field>
-
-                <Field label="Date developed">
-                  {(props) => (
-                    <Input
-                      {...props}
-                      type="date"
-                      min="0001-01-01"
-                      max="9999-12-31"
-                      className="min-w-0"
-                      value={draft.dateDeveloped ?? ""}
-                      onChange={(e) => set("dateDeveloped", e.target.value || null)}
-                    />
-                  )}
-                </Field>
-              </div>
-            </fieldset>
+            <RollMetadataFields
+              value={draft}
+              onChange={(patch) => setDraft((current) => ({ ...current, ...patch }))}
+            />
 
             {/* Archives */}
             <div className="space-y-2">
