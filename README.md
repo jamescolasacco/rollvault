@@ -17,9 +17,17 @@ RollVault organizes film and digital photos into rolls. Group your rolls into ar
 *   **Command Palette:** ⌘K to jump to any roll or archive.
 *   **Account Security:** Email verification, optional authenticator app MFA (TOTP), password reset, and login via email or username.
 
+## Digital collections
+
+Choose Digital, select photos, and use Create and upload. Titles and descriptions are optional. Add more photos later from the editor. Each photo has its own camera, lens, ISO, aperture, shutter speed, focal length, and calendar date from EXIF when present. A matching camera can supply the sensor format. Photos with missing metadata are still accepted. Film scans keep their roll-level settings.
+
+Use Edit details on a photo or select up to 200 photos and choose Edit details. Mixed values stay separate unless you set or clear that field. Edits affect RollVault records only. In the gallery, use the info button or press `i` to see settings. Turn off Show photo details in gallery to keep them in the vault only. This setting is independent of profile listing.
+
+The importer reads a limited set of technical tags before rendering WebP copies. GPS, serial numbers, author information, and original files are not retained. XMP-only settings and proprietary maker notes are not imported. Previously uploaded photos inherit existing digital roll details where available. Missing tags cannot be recovered from older web copies.
+
 ## Camera and lens suggestions
 
-Select a digital camera in either mode to switch to digital and fill in the sensor format when known. You can override it or leave it blank. Digital rolls use date taken. Film rolls use date developed. Switching modes keeps drafts until you save. Saving clears details specific to the other medium.
+Film rolls use the development date. Choosing a digital body in the film form switches to the digital collection workflow. Use the same searchable catalogs to correct individual digital photos or a selection.
 
 The [digital camera catalog](lib/digitalCameras.json) stores a name, zero-based source index, sensor format (blank when unknown), and optional aliases for each entry. Search `canon r8`, `eos r8` or `r8` to find the Canon EOS R8. The catalog includes phones, regional variants, and older compacts. See the [source notices](public/camera-sources.txt) for dataset credits and licenses.
 

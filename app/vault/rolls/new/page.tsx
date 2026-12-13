@@ -26,7 +26,7 @@ export default function NewRollPage() {
               Load a new roll
             </h1>
             <p className="mt-0.5 text-sm text-text-muted">
-              Film or digital. Only the title is required.
+              Choose film for a roll of scans or digital for a photo collection.
             </p>
           </div>
         </div>

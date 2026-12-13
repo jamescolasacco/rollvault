@@ -5,10 +5,11 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 import { AnimatePresence, motion, useMotionValue } from "framer-motion";
 import Image, { getImageProps } from "next/image";
-import { ChevronLeft, ChevronRight, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, Info, X, ZoomIn, ZoomOut } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { imageSrc } from "@/lib/imageUrl";
 import { fastTransition, softSpring } from "@/lib/motion";
+import { captureLine } from "@/lib/photoCapture";
 import { panLimit, swipeStep } from "./navigation";
 import { aspectOf, type GalleryPhoto } from "./types";
 
@@ -44,6 +45,14 @@ export function Lightbox({
 }) {
   const open = index !== null;
   const photo = open ? photos[index] : null;
+  const detailsId = React.useId();
+  const [showDetails, setShowDetails] = React.useState(false);
+  const equipment = [photo?.camera, photo?.lens].filter(Boolean).join(" · ");
+  const exposure = photo && captureLine({
+    focalLength: photo.focalLength, aperture: photo.aperture,
+    shutterSpeed: photo.shutterSpeed, iso: photo.iso,
+  });
+  const hasDetails = Boolean(equipment || exposure || photo?.sensorFormat || photo?.dateTaken);
 
   const [zoomedIndex, setZoomedIndex] = React.useState<number | null>(null);
   const zoomed = index !== null && zoomedIndex === index;
@@ -51,6 +60,8 @@ export function Lightbox({
   if (previousIndex !== index) {
     setPreviousIndex(index);
     setZoomedIndex(null);
+    // Keep details open while comparing shots, but start each viewing session clean.
+    if (!open) setShowDetails(false);
   }
   const panX = useMotionValue(0);
   const panY = useMotionValue(0);
@@ -112,6 +123,9 @@ export function Lightbox({
       } else if (event.key === "-" || event.key === "0") {
         event.preventDefault();
         setZoomedIndex(null);
+      } else if (hasDetails && event.key.toLowerCase() === "i" && !event.repeat && !event.isComposing) {
+        event.preventDefault();
+        setShowDetails((shown) => !shown);
       } else if (event.key === " " && !(event.target instanceof HTMLElement && event.target.closest("button, a, input"))) {
         event.preventDefault();
         setZoomedIndex((current) => current === index ? null : index);
@@ -121,7 +135,7 @@ export function Lightbox({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, goNext, goPrev, index, zoomed, limits, panX, panY]);
+  }, [open, goNext, goPrev, index, zoomed, limits, panX, panY, hasDetails]);
 
   // Match the responsive URLs used by Next Image. Loading the raw file here
   // would download a second copy that the viewer could never reuse.
@@ -192,12 +206,26 @@ export function Lightbox({
 
                 {/* Chrome */}
                 <div className="relative z-10 flex shrink-0 items-center justify-between px-3 py-2 sm:px-6">
-                  <span className="font-mono text-xs tracking-[0.12em] text-white/80">
+                  <span className="whitespace-nowrap font-mono text-xs tracking-[0.12em] text-white/80 max-[360px]:text-[10px] max-[360px]:tracking-normal">
                     {String(index + 1).padStart(2, "0")}
                     <span className="text-white/55"> / {String(photos.length).padStart(2, "0")}</span>
                   </span>
 
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1 max-[360px]:gap-0">
+                    {hasDetails && (
+                      <button
+                        type="button"
+                        aria-label="Photo details"
+                        title="Photo details (I)"
+                        aria-keyshortcuts="I"
+                        aria-controls={detailsId}
+                        aria-expanded={showDetails}
+                        onClick={() => setShowDetails((shown) => !shown)}
+                        className="grid size-11 place-items-center rounded-md text-white/70 transition-colors hover:bg-white/10 hover:text-white aria-expanded:bg-white/10 aria-expanded:text-white"
+                      >
+                        <Info className="size-4" aria-hidden />
+                      </button>
+                    )}
                     {photos.length > 1 && (
                       <>
                         <NavButton side="left" onClick={goPrev} compact />
@@ -287,8 +315,39 @@ export function Lightbox({
                   </div>
                 </div>
 
-                {/* Caption */}
-                <div className="relative z-10 flex max-h-[25dvh] min-h-12 shrink-0 items-start justify-center overflow-y-auto px-6 py-3 sm:min-h-16">
+                {/* Keep the caption and settings outside the zoomable photo. */}
+                <div
+                  key={hasDetails && showDetails ? photo.id : "caption"}
+                  className={cn(
+                    "relative z-10 min-h-12 shrink-0 overflow-y-auto overscroll-contain px-6 py-3 text-center [overflow-wrap:anywhere] sm:min-h-16",
+                    hasDetails && showDetails ? "max-h-[36dvh]" : "max-h-[25dvh]"
+                  )}
+                >
+                  {hasDetails && (
+                    <div
+                      id={detailsId}
+                      hidden={!showDetails}
+                      aria-live="polite"
+                      aria-atomic="true"
+                      className={cn("mx-auto max-w-2xl space-y-1 text-xs leading-5 text-white/70", photo.caption && "mb-3")}
+                    >
+                      {equipment && <p className="text-[13px] text-white/90">{equipment}</p>}
+                      {exposure && <p className="font-mono tabular-nums">{exposure}</p>}
+                      {(photo.sensorFormat || photo.dateTaken) && (
+                        <p className="text-white/60">
+                          {photo.sensorFormat}
+                          {photo.sensorFormat && photo.dateTaken && " · "}
+                          {photo.dateTaken && (
+                            <time dateTime={photo.dateTaken}>
+                              {new Date(photo.dateTaken).toLocaleDateString("en-US", {
+                                month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
+                              })}
+                            </time>
+                          )}
+                        </p>
+                      )}
+                    </div>
+                  )}
                   <AnimatePresence mode="wait">
                     {photo.caption ? (
                       <motion.p
@@ -297,7 +356,7 @@ export function Lightbox({
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0 }}
                         transition={fastTransition}
-                        className="max-w-2xl text-center font-serif text-sm italic text-white/70 [overflow-wrap:anywhere] sm:text-base"
+                        className="mx-auto max-w-2xl font-serif text-sm italic text-white/70 sm:text-base"
                       >
                         {photo.caption}
                       </motion.p>

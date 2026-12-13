@@ -47,6 +47,7 @@ model Roll {
   // Existing rolls stay on film. Digital capture dates and sensors are
   // independent of development dates and physical film dimensions.
   isDigital     Boolean   @default(false)
+  showPhotoDetails Boolean @default(true)
   sensorFormat  String?
   dateTaken     DateTime?
   filmStock     String?
@@ -79,6 +80,17 @@ model Photo {
   /// Inline base64 LQIP for next/image placeholder="blur".
   blurDataUrl String?
   caption    String?
+
+  // Technical details only. Retain the calendar day recorded by the
+  // camera, without creating a timezone dependency or storing location.
+  camera       String?
+  lens         String?
+  sensorFormat String?
+  iso          Int?
+  aperture     String?
+  shutterSpeed String?
+  focalLength  String?
+  dateTaken    String?
   rollId     String
   roll       Roll     @relation(fields: [rollId], references: [id], onDelete: Cascade)
   orderIndex Int      @default(0)

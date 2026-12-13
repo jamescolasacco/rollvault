@@ -56,7 +56,7 @@ export async function generateMetadata({
 
   if (!user) return { title: "Photographer not found" };
 
-  const description = user.bio || `Film photography by @${user.username}.`;
+  const description = user.bio || `Photography by @${user.username}.`;
 
   return {
     title: `@${user.username}`,

@@ -9,9 +9,10 @@ import {
   type DraggableProvidedDragHandleProps,
 } from "@hello-pangea/dnd";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowDown, ArrowUp, Check, GripVertical, Images, Pencil, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Camera, Check, GripVertical, Images, Pencil, Trash2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { imageSrc } from "@/lib/imageUrl";
+import { captureLine } from "@/lib/photoCapture";
 import { MAX_BULK_DELETE } from "@/lib/uploadLimits";
 import { transition } from "@/lib/motion";
 import { Button } from "@/components/ui/Button";
@@ -21,6 +22,7 @@ import { toast } from "@/components/ui/Toast";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import type { GalleryPhoto } from "@/components/gallery/types";
 import { CaptionDialog } from "./CaptionDialog";
+import { PhotoDetailsDialog } from "./PhotoDetailsDialog";
 
 export interface EditorPhoto extends GalleryPhoto {
   orderIndex: number;
@@ -28,11 +30,13 @@ export interface EditorPhoto extends GalleryPhoto {
 
 export function FrameList({
   photos,
+  isDigital,
   onChange,
   onDeleted,
   reorderLocked = false,
 }: {
   photos: EditorPhoto[];
+  isDigital: boolean;
   onChange: React.Dispatch<React.SetStateAction<EditorPhoto[]>>;
   onDeleted: (photos: EditorPhoto[]) => void;
   /**
@@ -47,11 +51,21 @@ export function FrameList({
   const [lastClicked, setLastClicked] = React.useState<string | null>(null);
   const selected = new Set(photos.filter(p => selection.has(p.id)).map(p => p.id));
   const [ordering, setOrdering] = React.useState(false);
+  // Freeze the target set at open time. Uploads can finish while the dialog is open.
+  const [editing, setEditing] = React.useState<{ photos: EditorPhoto[]; fromSelection: boolean } | null>(null);
   const locked = ordering || reorderLocked;
 
   const clearSelection = () => {
     setSelected(new Set());
     setLastClicked(null);
+  };
+
+  const editSelection = () => {
+    if (selected.size > MAX_BULK_DELETE) {
+      toast.error(`Select up to ${MAX_BULK_DELETE} frames at a time.`);
+      return;
+    }
+    setEditing({ photos: photos.filter((photo) => selected.has(photo.id)), fromSelection: true });
   };
 
   const toggleSelect = (id: string, shiftKey: boolean) => {
@@ -173,7 +187,9 @@ export function FrameList({
       <EmptyState
         icon={Images}
         title="Empty roll"
-        description="Choose Add frames to upload your photos. You can reorder them and add captions here."
+        description={isDigital
+          ? "Add photos to import their camera settings. You can edit each photo or select several to update together."
+          : "Choose Add frames to upload your photos. You can reorder them and add captions here."}
       />
     );
   }
@@ -196,7 +212,7 @@ export function FrameList({
             transition={transition}
             className="sticky top-20 z-20 mb-3 flex flex-wrap items-center gap-1 sm:gap-3 rounded-lg border border-accent-line bg-surface-overlay/95 p-2.5 shadow-elev-3 backdrop-blur-sm"
           >
-            <span role="status" className="flex-1 whitespace-nowrap pl-1 text-sm font-medium text-text max-[400px]:basis-full">
+            <span role="status" className={cn("flex-1 whitespace-nowrap pl-1 text-sm font-medium text-text", !isDigital && "max-[400px]:basis-full")}>
               {selected.size} selected
             </span>
             <Button
@@ -216,15 +232,25 @@ export function FrameList({
             >
               {photos.length > MAX_BULK_DELETE ? `First ${MAX_BULK_DELETE}` : "Select all"}
             </Button>
-            <Button
-              size="sm"
-              variant="danger"
-              disabled={ordering}
-              onClick={() => deleteFrames([...selected])}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Delete
-            </Button>
+            <div className={isDigital ? "flex gap-2 max-sm:basis-full" : "contents"}>
+              {isDigital && (
+                <Button size="sm" variant="primary" aria-haspopup="dialog" onClick={editSelection}
+                  className="max-sm:h-10 max-sm:flex-1">
+                  <Pencil size={14} />
+                  Edit details
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant="danger"
+                className={isDigital ? "max-sm:h-10" : undefined}
+                disabled={ordering}
+                onClick={() => deleteFrames([...selected])}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Delete
+              </Button>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -257,6 +283,7 @@ export function FrameList({
                         moveUp={!locked && index > 0 ? () => handleDragEnd({ source: { index }, destination: { index: index - 1 } }) : undefined}
                         moveDown={!locked && index < photos.length - 1 ? () => handleDragEnd({ source: { index }, destination: { index: index + 1 } }) : undefined}
                         dragHandleProps={draggable.dragHandleProps}
+                        onEditDetails={isDigital ? () => setEditing({ photos: [photo], fromSelection: false }) : undefined}
                         onCaptionSaved={(caption) =>
                           onChange(
                             (current) => current.map((p) =>
@@ -276,6 +303,21 @@ export function FrameList({
         </Droppable>
       </DragDropContext>
 
+      {editing && isDigital && (
+        <PhotoDetailsDialog
+          photos={editing.photos}
+          frame={photos.findIndex((photo) => photo.id === editing.photos[0].id) + 1}
+          onClose={() => setEditing(null)}
+          onSaved={(updates) => {
+            const details = new Map(updates.map(({ id, ...capture }) => [id, capture]));
+            onChange((current) => current.map((photo) =>
+              details.has(photo.id) ? { ...photo, ...details.get(photo.id) } : photo
+            ));
+            if (editing.fromSelection) clearSelection();
+            setEditing(null);
+          }}
+        />
+      )}
       {confirmDialog}
     </>
   );
@@ -291,6 +333,7 @@ function FrameRow({
   moveUp,
   moveDown,
   onCaptionSaved,
+  onEditDetails,
   onDelete,
 }: {
   photo: EditorPhoto;
@@ -302,14 +345,17 @@ function FrameRow({
   moveDown?: () => void;
   dragHandleProps: DraggableProvidedDragHandleProps | null | undefined;
   onCaptionSaved: (caption: string | null) => void;
+  onEditDetails?: () => void;
   onDelete?: () => void;
 }) {
   const [editing, setEditing] = React.useState(false);
+  const details = onEditDetails ? captureLine(photo) || photo.sensorFormat || photo.dateTaken : "";
 
   return (
     <div
       className={cn(
         "flex items-center gap-2 rounded-lg border p-2 transition-colors duration-(--dur-fast) sm:gap-3",
+        onEditDetails && "flex-wrap gap-y-1 pb-0 sm:gap-y-1",
         selected
           ? "border-accent-line bg-accent-soft"
           : "border-line bg-surface-raised hover:border-line-strong",
@@ -405,6 +451,19 @@ function FrameRow({
           <Trash2 className="h-4 w-4" />
         </button>
       </Tooltip>
+      {onEditDetails && (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-label={`Edit details for frame ${index + 1}`}
+          onClick={onEditDetails}
+          className="flex min-h-11 min-w-0 basis-full items-center gap-2 rounded-md px-1 text-left text-xs text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
+        >
+          <Camera size={15} className="shrink-0 text-text-faint" />
+          <span className="flex-1 truncate">{details || "No photo details"}</span>
+          <span className="shrink-0 font-medium text-text">Edit details</span>
+        </button>
+      )}
     </div>
   );
 }

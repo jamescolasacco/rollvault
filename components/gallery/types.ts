@@ -1,4 +1,6 @@
-export interface GalleryPhoto {
+import type { CapturePatch } from "@/lib/photoCapture";
+
+export interface GalleryPhoto extends CapturePatch {
   id: string;
   url: string;
   displayUrl?: string | null;

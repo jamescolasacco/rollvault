@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { AlertCircle, ImageOff, Lock, RotateCw, Upload, X } from "lucide-react";
 import { v4 as uuid } from "uuid";
 import { ALLOWED_IMAGE_MIME_TYPES, MAX_FILE_SIZE_BYTES, validateUploadFile } from "@/lib/uploadLimits";
+import { takeInitialUpload } from "./initialUpload";
 import type { EditorPhoto } from "./FrameList";
 import { cn } from "@/lib/cn";
 import { fastTransition, transition } from "@/lib/motion";
@@ -71,6 +72,7 @@ interface QueueItem {
  */
 export function FrameUploader({
   rollId,
+  isDigital,
   nextOrderIndex,
   onUploaded,
   onActiveChange,
@@ -78,6 +80,7 @@ export function FrameUploader({
   disabledMessage,
 }: {
   rollId: string;
+  isDigital: boolean;
   /** One past the highest orderIndex the roll currently has. */
   nextOrderIndex: number;
   onUploaded: (photo: EditorPhoto) => void;
@@ -256,6 +259,18 @@ export function FrameUploader({
     void runQueue(items.filter((item) => item.status === "queued"));
   };
 
+  // A first batch uses the very same concurrency limits, validation,
+  // progress and retry keys as photos added later from the editor.
+  const startInitialUpload = React.useEffectEvent(() => {
+    const files = takeInitialUpload(rollId);
+    if (files.length) accept(files);
+  });
+  React.useEffect(() => {
+    if (disabled || !isDigital) return;
+    const task = window.setTimeout(() => startInitialUpload(), 0);
+    return () => window.clearTimeout(task);
+  }, [rollId, isDigital, disabled]);
+
   const retry = (items: QueueItem[]) => {
     if (disabled) return;
     const ids = new Set(items.map((item) => item.localId));
@@ -327,9 +342,11 @@ export function FrameUploader({
               <Upload className="h-5 w-5 text-accent" />
             </div>
             <div>
-              <p className="font-medium text-text">Add frames</p>
+              <p className="font-medium text-text">{isDigital ? "Add photos" : "Add frames"}</p>
               <p className="mt-1 text-sm text-text-muted">
-                Drop photos here or browse files.
+                {isDigital
+                  ? "Drop or choose photos. Camera settings and dates are imported automatically when available."
+                  : "Drop photos here or browse files."}
               </p>
               <p className="mt-1 text-xs text-text-faint">
                 {MAX_FILE_SIZE_BYTES / (1024 * 1024)} MB each · Sorted by filename

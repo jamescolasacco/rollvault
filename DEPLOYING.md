@@ -13,6 +13,10 @@ After backing up and stopping RollVault, run `npx --no-install prisma db execute
 
 For an existing SQLite database with the film format columns, back up the database and uploads, stop RollVault, and apply [digital-rolls.sql](prisma/digital-rolls.sql) once with `npx --no-install prisma db execute --schema prisma/schema.prisma --file prisma/digital-rolls.sql`. Skip this step for databases created with the new schema. The transaction adds `isDigital` (defaults to false), `sensorFormat` and `dateTaken` to Roll. Verify the columns with `PRAGMA table_info("Roll")` and check existing roll counts before starting the updated build. Older builds can ignore the new columns.
 
+## Per-photo digital details
+
+After the digital rolls upgrade, back up the database and uploads and stop RollVault. Apply [photo-details.sql](prisma/photo-details.sql) once with `npx --no-install prisma db execute --schema prisma/schema.prisma --file prisma/photo-details.sql`. Skip this on a new database created from the current schema. The migration adds eight optional Photo fields and a gallery visibility preference. It copies existing digital roll metadata to those photos and preserves the original roll records. Verify SQLite integrity and unchanged row counts, then start the build with its regenerated Prisma client.
+
 ## Prepare
 
 1. Identify the running service's working directory, Node version, database URL, uploads directory, and port. Do not print secrets into logs. A relative SQLite URL such as `file:./dev.db` resolves inside `prisma/`.

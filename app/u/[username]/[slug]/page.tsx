@@ -1,3 +1,4 @@
+import { PHOTO_CAPTURE_SELECT, collectionDetails } from "@/lib/photoCapture";
 import { ROLL_METADATA_SELECT } from "@/lib/rollCardSelect";
 import { captureSummary } from "@/lib/capture";
 import type { Metadata } from "next";
@@ -28,7 +29,7 @@ const PHOTO_FIELDS = {
  * roll should not be reachable through another photographer's path.
  */
 const getRoll = cache(async (username: string, slug: string) => {
-  return prisma.roll.findFirst({
+  const roll = await prisma.roll.findFirst({
     where: {
       OR: [{ slug }, { id: slug }],
       user: { username },
@@ -41,15 +42,26 @@ const getRoll = cache(async (username: string, slug: string) => {
       showOnProfile: true,
       archives: { where: { showOnProfile: false }, select: { id: true }, take: 1 },
       dateDeveloped: true,
-      dateTaken: true,
+      showPhotoDetails: true,
       createdAt: true,
       ...ROLL_METADATA_SELECT,
       photos: {
         orderBy: [{ orderIndex: "asc" }, { createdAt: "asc" }],
-        select: PHOTO_FIELDS,
+        select: { ...PHOTO_FIELDS, ...PHOTO_CAPTURE_SELECT },
       },
     },
   });
+  if (!roll) return null;
+  const publish = roll.isDigital && roll.showPhotoDetails;
+  // Strip private settings before passing props to any client component.
+  // Hiding an info button alone would leave those tags in the page payload.
+  const photos = publish ? roll.photos : roll.photos.map(
+    ({ id, url, displayUrl, thumbUrl, width, height, blurDataUrl, caption }) =>
+      ({ id, url, displayUrl, thumbUrl, width, height, blurDataUrl, caption })
+  );
+  if (!roll.isDigital) return { ...roll, isDigital: false as const, photos, dateTaken: null };
+  const summary = collectionDetails(publish ? roll.photos : []);
+  return { ...roll, ...summary, iso: null, photos };
 });
 
 export async function generateMetadata({
@@ -98,7 +110,7 @@ export default async function PublicRollPage({
 
   if (!roll) notFound();
 
-  const rollDate = (roll.isDigital ? roll.dateTaken : roll.dateDeveloped) ?? roll.createdAt;
+  const rollDate = (roll.isDigital ? (roll.dateTaken && new Date(roll.dateTaken)) : roll.dateDeveloped) || roll.createdAt;
 
   return (
     // data-surface="gallery" flips the token layer: accent collapses to
@@ -125,7 +137,7 @@ export default async function PublicRollPage({
         <div className="mt-4 flex flex-col items-center gap-2">
           <FilmMeta roll={roll} className="justify-center" />
           <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-text-faint sm:text-[11px]">
-            {roll.photos.length} {roll.photos.length === 1 ? "frame" : "frames"} ·{" "}
+            {roll.photos.length} {roll.isDigital ? "photo" : "frame"}{roll.photos.length !== 1 && "s"} ·{" "}
             <time dateTime={rollDate.toISOString()}>
               {rollDate.toLocaleDateString("en-US", {
                 month: "long",

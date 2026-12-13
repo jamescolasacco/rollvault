@@ -8,9 +8,10 @@ import { HistoryContext } from "./MetadataHistory";
 
 const pageSize = 3;
 
-export function LensInput({ value, onChange, digital, camera }: {
+export function LensInput({ value, onChange, digital, camera, placeholder }: {
   camera: string | null;
   digital: boolean;
+  placeholder?: string;
   value: string | null;
   onChange: (name: string) => void;
 }) {
@@ -77,11 +78,11 @@ export function LensInput({ value, onChange, digital, camera }: {
           ref={input}
           id={id}
           name="lens"
-          maxLength={80}
+          maxLength={digital ? 120 : 80}
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
-          placeholder={digital ? "Canon RF 50mm f/1.8" : "Canon FD 50mm f/1.4"}
+          placeholder={placeholder ?? (digital ? "Canon RF 50mm f/1.8" : "Canon FD 50mm f/1.4")}
           value={value ?? ""}
           aria-describedby={visible ? id + "-status" : undefined}
           onFocus={() => { if (query === null) show(""); }}

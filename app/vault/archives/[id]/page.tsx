@@ -1,3 +1,4 @@
+import { vaultCaptures } from "@/lib/vaultCaptures";
 import { ROLL_METADATA_SELECT } from "@/lib/rollCardSelect";
 import { notFound } from "next/navigation";
 import { requireVaultSession } from "@/lib/vaultSession";
@@ -32,6 +33,7 @@ export default async function ArchiveDetailPage({
   const { id } = await params;
   const session = await requireVaultSession();
   const userId = session.user.id;
+  const captures = await vaultCaptures(userId);
 
   const archive = await prisma.archive.findUnique({
     where: { id, userId },
@@ -82,7 +84,7 @@ export default async function ArchiveDetailPage({
     <ManageRolls
       archiveId={id}
       listed={archive.showOnProfile}
-      rolls={choices.map(({ archives, showOnProfile, ...roll }) => ({
+      rolls={choices.map(captures.summarize).map(({ archives, showOnProfile, ...roll }) => ({
         ...roll,
         shared: showOnProfile && (!archive.showOnProfile || !archives.length),
       }))}
@@ -124,7 +126,7 @@ export default async function ArchiveDetailPage({
         <div className="grid gap-3 sm:grid-cols-2">
           {archive.rolls.map((roll, i) => (
             <Reveal key={roll.id} index={i}>
-              <VaultRollCard roll={roll} priority={i < 4} />
+              <VaultRollCard roll={captures.summarize(roll)} priority={i < 4} />
             </Reveal>
           ))}
         </div>

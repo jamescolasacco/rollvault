@@ -1,3 +1,4 @@
+import { captureLine, collectionDetails, parseCapturePatch } from "../lib/photoCapture";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { cameraCatalog, digitalCameras, sensorFormats } from "../lib/cameras";
@@ -80,4 +81,42 @@ test("digital rolls use capture dates and sensor metadata in the gallery and sea
   assert.ok("error" in parseRollDetails({ isDigital: 1 }));
   form.set("isDigital", "no");
   assert.ok("error" in parseNewRoll(form));
+});
+
+test("digital collections need no typing and keep photo visibility separate from listing", () => {
+  const form = new FormData();
+  form.set("isDigital", "true");
+  form.set("showPhotoDetails", "false");
+  form.set("title", "  ");
+  const result = parseNewRoll(form);
+  assert.ok("data" in result);
+  assert.equal(result.data.title, "Untitled collection");
+  assert.equal(result.data.showPhotoDetails, false);
+  assert.equal(result.data.showOnProfile, true);
+  assert.ok("error" in parseRollDetails({ showPhotoDetails: "false" }));
+  form.set("isDigital", "false");
+  assert.ok("error" in parseNewRoll(form));
+});
+
+test("photo edits normalize units and reject unsupported fields and broken exposure settings", () => {
+  const patch = parseCapturePatch({ aperture: "ƒ/2,8", shutterSpeed: "1 / 125 s", iso: "1600", focalLength: "28 mm", lens: "" });
+  assert.ok("data" in patch);
+  assert.deepEqual(patch.data, { aperture: "2.8", shutterSpeed: "1/125", iso: 1600, focalLength: "28", lens: null });
+  assert.equal(captureLine(patch.data), "28mm · f/2.8 · 1/125s · ISO 1600");
+  for (const value of [{ gps: "ignored" }, { aperture: "f/0" }, { shutterSpeed: "1/0" },
+    { shutterSpeed: "-3" }, { iso: 1.3 }, { camera: 123 }, { dateTaken: "2026-04-31" }]) {
+    assert.ok("error" in parseCapturePatch(value));
+  }
+});
+
+test("a collection only summarizes shared equipment and searches for individual cameras", () => {
+  const summary = collectionDetails([
+    { camera: "Canon EOS R8", lens: "28mm", dateTaken: "2026-09-10" },
+    { camera: "Canon EOS R8", lens: "50mm", dateTaken: "2026-09-08" },
+  ]);
+  assert.equal(summary.dateTaken, "2026-09-08");
+  assert.equal(summary.camera, "Canon EOS R8");
+  assert.equal(summary.lens, null);
+  assert.equal(collectionDetails([{ camera: "Canon EOS R8" }, {}]).camera, null);
+  assert.ok(matchesRollSearch({ title: "Tokyo", isDigital: true, photoKeywords: ["RF 50mm", "ISO 800"] }, "digital rf 50mm 800"));
 });

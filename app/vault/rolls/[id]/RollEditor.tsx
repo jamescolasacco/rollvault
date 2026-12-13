@@ -17,6 +17,7 @@ import {
   type ArchiveOption,
   type RollSettings,
 } from "./RollSettingsDialog";
+import { collectionDetails } from "@/lib/photoCapture";
 import { cn } from "@/lib/cn";
 
 /**
@@ -119,7 +120,7 @@ export function RollEditor({
               </p>
             )}
 
-            <FilmMeta roll={roll} className="mt-3" />
+            <FilmMeta roll={roll.isDigital ? collectionDetails(photos) : roll} className="mt-3" />
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-1">
@@ -178,6 +179,7 @@ export function RollEditor({
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
         <div className="lg:sticky lg:top-24 lg:self-start">
           <FrameUploader
+            isDigital={roll.isDigital}
             rollId={roll.id}
             nextOrderIndex={nextOrderIndex}
             disabled={Boolean(uploadLockMessage)}
@@ -196,13 +198,14 @@ export function RollEditor({
 
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold tracking-tight">Frames</h2>
+            <h2 className="text-lg font-semibold tracking-tight">{roll.isDigital ? "Photos" : "Frames"}</h2>
             <span className="label-mono" role="status">
-              {frameCount} {frameCount === 1 ? "frame" : "frames"}
+              {frameCount} {roll.isDigital ? "photo" : "frame"}{frameCount !== 1 && "s"}
             </span>
           </div>
 
           <FrameList
+            isDigital={roll.isDigital}
             photos={photos}
             onChange={setPhotos}
             onDeleted={(deleted) => {

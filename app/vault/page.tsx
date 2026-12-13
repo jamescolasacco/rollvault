@@ -1,3 +1,4 @@
+import { vaultCaptures } from "@/lib/vaultCaptures";
 import { ROLL_METADATA_SELECT } from "@/lib/rollCardSelect";
 import { requireVaultSession } from "@/lib/vaultSession";
 import { prisma } from "@/lib/prisma";
@@ -16,6 +17,7 @@ export const metadata = { title: "Your vault" };
 export default async function VaultPage() {
   const session = await requireVaultSession();
   const userId = session.user.id;
+  const captures = await vaultCaptures(userId);
   const username = session.user.name;
 
   // Counts come from the database rather than from reducing a fully-hydrated
@@ -122,7 +124,7 @@ export default async function VaultPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               {recentRolls.map((roll, i) => (
                 <Reveal key={roll.id} index={i} delay={0.1}>
-                  <VaultRollCard roll={roll} priority={i < 2} />
+                  <VaultRollCard roll={captures.summarize(roll)} priority={i < 2} />
                 </Reveal>
               ))}
             </div>

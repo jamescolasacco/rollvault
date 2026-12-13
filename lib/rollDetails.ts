@@ -12,7 +12,7 @@ const fields = {
   lab: 80,
 } as const;
 
-type EditableFields = Pick<Roll, keyof typeof fields | "iso" | "dateDeveloped" | "dateTaken" | "isDigital" | "showOnProfile">;
+type EditableFields = Pick<Roll, keyof typeof fields | "iso" | "dateDeveloped" | "dateTaken" | "isDigital" | "showOnProfile" | "showPhotoDetails">;
 type RollPatch =
   | { error: string }
   | { data: Partial<EditableFields>; archiveIds?: string[] };
@@ -22,11 +22,14 @@ export function parseNewRoll(form: FormData):
   | { data: Partial<EditableFields> & { title: string } } {
   const digital = form.get("isDigital");
   if (digital !== null && digital !== "true" && digital !== "false") return { error: "Invalid roll type." };
+  const titleInput = form.get("title");
   const parsed = parseRollDetails({
     isDigital: digital === "true",
     sensorFormat: form.get("sensorFormat"),
     dateTaken: form.get("dateTaken"),
-    title: form.get("title"),
+    title: digital === "true" && (titleInput === null || (typeof titleInput === "string" && !titleInput.trim()))
+      ? "Untitled collection" : titleInput,
+    showPhotoDetails: form.get("showPhotoDetails") !== "false",
     description: form.get("description"),
     filmStock: form.get("filmStock"),
     filmFormat: form.get("filmFormat"),
@@ -67,6 +70,11 @@ export function parseRollDetails(body: unknown): RollPatch {
     } else {
       data[field] = text || null;
     }
+  }
+
+  if (input.showPhotoDetails !== undefined) {
+    if (typeof input.showPhotoDetails !== "boolean") return { error: "Invalid photo visibility." };
+    data.showPhotoDetails = input.showPhotoDetails;
   }
 
   if (input.showOnProfile !== undefined) {

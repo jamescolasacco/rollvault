@@ -35,10 +35,13 @@ export async function PATCH(
     return await prisma.$transaction(async (tx) => {
       const roll = await tx.roll.findUnique({
         where: { id, userId },
-        select: { isDigital: true, showOnProfile: true, archives: { select: { id: true } } },
+        select: { isDigital: true, showPhotoDetails: true, showOnProfile: true, archives: { select: { id: true } } },
       });
       if (!roll) {
         return NextResponse.json({ error: "Not found" }, { status: 404 });
+      }
+      if (body.previousShowPhotoDetails !== undefined && body.previousShowPhotoDetails !== roll.showPhotoDetails) {
+        return NextResponse.json({ error: "Photo visibility changed elsewhere. Refresh and try again." }, { status: 409 });
       }
       if (body.previousIsDigital !== undefined && body.previousIsDigital !== roll.isDigital) {
         return NextResponse.json({ error: "The roll type changed elsewhere. Refresh this roll and try again." }, { status: 409 });
@@ -47,6 +50,13 @@ export async function PATCH(
         ? data.filmStock || data.filmFormat || data.frameSize || data.lab || data.dateDeveloped
         : data.sensorFormat || data.dateTaken)) {
         return NextResponse.json({ error: "These details don’t match the roll type." }, { status: 400 });
+      }
+
+      // Do not carry film equipment or box speed into a digital collection.
+      if (data.isDigital !== undefined && data.isDigital !== roll.isDigital) {
+        data.camera ??= null;
+        data.lens ??= null;
+        data.iso ??= null;
       }
 
       // An older details dialog must never silently undo an unlisting or

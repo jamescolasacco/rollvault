@@ -101,11 +101,11 @@ export function buildSuggestions(catalog: CatalogEntry[], recent: string[], fiel
 }
 
 type SearchableRoll = Pick<Roll, "title"> &
-  Partial<Pick<Roll, SuggestionField | "description" | "iso" | "isDigital">>;
+  Partial<Pick<Roll, SuggestionField | "description" | "iso" | "isDigital">> & { photoKeywords?: string[] };
 
 export function rollKeywords(roll: SearchableRoll) {
   const capture = roll.isDigital
-    ? ["digital", roll.sensorFormat]
+    ? ["digital", roll.sensorFormat, ...(roll.photoKeywords ?? [])]
     : ["film", "analog", roll.filmStock, roll.filmFormat, roll.frameSize, roll.lab,
       ...frameKeywords(roll.filmFormat, roll.frameSize)];
   return [...capture, roll.camera, roll.lens, roll.iso && `ISO ${roll.iso}`]

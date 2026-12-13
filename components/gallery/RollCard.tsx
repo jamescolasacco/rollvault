@@ -90,7 +90,7 @@ export function RollCard({
           <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.16em] text-text-faint sm:text-[11px]">
             {roll._count.photos} {roll._count.photos === 1 ? "frame" : "frames"}
           </p>
-          <FilmMeta roll={roll} className="mt-2.5" limit={2} />
+          <FilmMeta roll={roll.isDigital ? { isDigital: true } : roll} className="mt-2.5" limit={2} />
         </div>
 
         <span

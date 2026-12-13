@@ -4,6 +4,7 @@ import { v5 as uuidv5 } from "uuid";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { deleteImageFiles, processImage, validateUploadFile } from "@/lib/images";
+import { importCapture } from "@/lib/importCapture";
 import { imageReadError, readUploadForm } from "@/lib/uploadForm";
 import { buildUploadVerificationMessage } from "@/lib/uploadVerification";
 
@@ -70,7 +71,7 @@ export async function POST(req: Request) {
     const userId = session.user.id;
     const roll = await prisma.roll.findUnique({
       where: { id: rollId, userId },
-      select: { user: { select: { tier: true, emailVerified: true } } },
+      select: { isDigital: true, user: { select: { tier: true, emailVerified: true } } },
     });
 
     if (!roll) {
@@ -92,7 +93,9 @@ export async function POST(req: Request) {
 
     let processed;
     try {
-      processed = await processImage(Buffer.from(await file.arrayBuffer()));
+      const buffer = Buffer.from(await file.arrayBuffer());
+      const capture = roll.isDigital ? await importCapture(buffer).catch(() => ({})) : {};
+      processed = { ...await processImage(buffer), ...capture };
       pendingFile = processed.url;
     } catch {
       return imageReadError(file);
@@ -122,11 +125,11 @@ export async function POST(req: Request) {
         }
       }
       const changed = await tx.roll.updateMany({
-        where: { id: rollId, userId },
+        where: { id: rollId, userId, isDigital: roll.isDigital },
         data: { updatedAt: new Date() },
       });
       if (!changed.count) {
-        return { error: NextResponse.json({ error: "Roll not found" }, { status: 404 }) };
+        return { error: NextResponse.json({ error: "The roll changed during upload. Refresh and try again." }, { status: 409 }) };
       }
       const photo = await tx.photo.create({ data: { id, rollId, ...processed, orderIndex } });
       return { photo };

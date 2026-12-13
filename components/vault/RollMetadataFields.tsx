@@ -1,17 +1,19 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { Camera, Film } from "lucide-react";
 import { Field, Input } from "@/components/ui/Field";
-import { cameraCatalog, sensorFormats } from "@/lib/cameras";
+import { cameraCatalog } from "@/lib/cameras";
 import { filmStocks } from "@/lib/filmStocks";
-import type { CatalogEntry, SuggestionField } from "@/lib/metadataSearch";
+import { SwitchField } from "@/components/ui/Switch";
+import type { SuggestionField } from "@/lib/metadataSearch";
 import { FormatPicker } from "./FormatPicker";
 import { LensInput } from "./LensInput";
 import { MetadataInput } from "./MetadataInput";
 
 export type RollMetadata = Record<SuggestionField, string | null> & {
   isDigital: boolean;
+  showPhotoDetails: boolean;
   iso: number | null;
   dateDeveloped: string | null;
   dateTaken: string | null;
@@ -24,64 +26,32 @@ const modes = [
 ];
 
 export function RollMetadataFields({
-  value, onChange, disabled,
+  value, onChange, disabled, children,
 }: {
   value: RollMetadata;
   onChange: (patch: Partial<RollMetadata>) => void;
   disabled?: boolean;
+  children?: ReactNode;
 }) {
   const { isDigital } = value;
-  // Keep both drafts available until save. Switching back shouldn't cost
-  // someone a hand-rated ISO or a camera name they already entered.
   const automaticISO = useRef(value.iso === null);
-  const automaticSensor = useRef(value.sensorFormat === null);
-  const previous = useRef<{ camera: string | null; iso: number | null }>({ camera: null, iso: null });
-  const lastCamera = useRef(value.camera);
+  const lastFilmCamera = useRef(value.isDigital ? null : value.camera);
+  const filmDraft = useRef({ camera: value.isDigital ? null : value.camera,
+    iso: value.isDigital ? null : value.iso, lens: value.isDigital ? null : value.lens });
 
-  function changeMedium(digital: boolean, selection?: CatalogEntry) {
-    const patch: Partial<RollMetadata> = {};
-    if (digital !== isDigital) {
-      patch.isDigital = digital;
-      patch.iso = previous.current.iso;
-      patch.camera = previous.current.camera;
-      previous.current = { camera: selection ? lastCamera.current : value.camera, iso: value.iso };
+  function changeMedium(digital: boolean, fromSearch = false) {
+    if (digital === isDigital) return;
+    if (digital) {
+      filmDraft.current = {
+        camera: fromSearch ? lastFilmCamera.current : value.camera, iso: value.iso, lens: value.lens,
+      };
     }
-    if (selection) {
-      patch.camera = selection.name;
-      if (digital && (selection.name !== lastCamera.current || automaticSensor.current)) {
-        patch.sensorFormat = selection.sensorFormat ?? null;
-        automaticSensor.current = true;
-      }
-    }
-    if (patch.camera !== undefined) lastCamera.current = patch.camera;
-    onChange(patch);
+    onChange({ isDigital: digital, ...(!digital && filmDraft.current) });
   }
 
-  const speed = (
-    <Field label={isDigital ? "ISO" : "Box speed (ISO)"}>
-      {(props) => (
-        <Input
-          {...props}
-          name="iso"
-          type="number"
-          inputMode="numeric"
-          min={1}
-          max={100000}
-          value={value.iso ?? ""}
-          onChange={(event) => {
-            if (!isDigital) automaticISO.current = !event.target.value;
-            onChange({ iso: event.target.value ? event.target.valueAsNumber : null });
-          }}
-          placeholder={isDigital ? "Optional" : "400"}
-        />
-      )}
-    </Field>
-  );
-  const date = isDigital ? "dateTaken" : "dateDeveloped";
-
   return (
-    <fieldset className="min-w-0 space-y-4 rounded-lg border border-line px-3 pb-4 sm:px-4" disabled={disabled}>
-      <legend className="label-mono px-1">Capture</legend>
+    <fieldset className="min-w-0 space-y-4" disabled={disabled}>
+      <legend className="sr-only">Capture</legend>
       <div className="grid grid-cols-2 gap-1 rounded-lg border border-line bg-surface-inset p-1">
         {modes.map(({ name, digital, Icon }) => (
           <label key={name} className="relative cursor-pointer">
@@ -95,36 +65,36 @@ export function RollMetadataFields({
           </label>
         ))}
       </div>
-      <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
-        <MetadataInput
-          name="camera"
-          label="Camera"
-          value={value.camera}
-          catalog={cameraCatalog(isDigital)}
-          placeholder={isDigital ? "Canon EOS R8" : "Canon AE-1"}
-          onChange={(camera, selection) => {
-            if (selection?.isDigital !== undefined) changeMedium(selection.isDigital, selection);
-            else onChange({
-              camera: camera || null,
-              ...(isDigital && automaticSensor.current && { sensorFormat: null }),
-            });
-          }}
-        />
-        <LensInput value={value.lens} digital={isDigital} camera={value.camera}
-          onChange={(lens) => onChange({ lens: lens || null })} />
-        {isDigital ? (
+      {children}
+      {isDigital ? (
+        <>
+          <input type="hidden" name="showPhotoDetails" value={String(value.showPhotoDetails)} />
+          <SwitchField
+            label="Show photo details in gallery"
+            description={value.showPhotoDetails
+              ? "Viewers can see each photo’s equipment, settings and date."
+              : "Only you can see photo details in your vault."}
+            checked={value.showPhotoDetails}
+            disabled={disabled}
+            onCheckedChange={(showPhotoDetails) => onChange({ showPhotoDetails })}
+          />
+        </>
+      ) : (
+        <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
           <MetadataInput
-            name="sensorFormat"
-            label="Sensor format"
-            value={value.sensorFormat}
-            catalog={sensorFormats}
-            placeholder="Full frame, APS-C…"
-            onChange={(sensor) => {
-              automaticSensor.current = !sensor;
-              onChange({ sensorFormat: sensor || null });
+            name="camera"
+            label="Camera"
+            value={value.camera}
+            catalog={cameraCatalog(false)}
+            placeholder="Canon AE-1"
+            onChange={(camera, selection) => {
+              if (selection?.isDigital) return changeMedium(true, true);
+              if (selection) lastFilmCamera.current = camera;
+              onChange({ camera: camera || null });
             }}
           />
-        ) : (
+          <LensInput value={value.lens} digital={false} camera={value.camera}
+            onChange={(lens) => onChange({ lens: lens || null })} />
           <MetadataInput
             name="filmStock"
             label="Film stock"
@@ -136,30 +106,36 @@ export function RollMetadataFields({
               ...(automaticISO.current && { iso: selection?.iso ?? null }),
             })}
           />
-        )}
-        {speed}
-        {!isDigital && (
-          <>
-            <FormatPicker value={value} onChange={onChange} />
-            <MetadataInput
-              name="lab"
-              label="Developed at"
-              value={value.lab}
-              catalog={labs}
-              placeholder="Home / lab name"
-              onChange={(lab) => onChange({ lab: lab || null })}
-            />
-          </>
-        )}
-        <Field label={isDigital ? "Date taken" : "Date developed"} className={isDigital ? "sm:col-span-2" : undefined}>
-          {(props) => (
-            <Input {...props} name={date} type="date" min="0001-01-01" max="9999-12-31"
-              className="min-w-0" value={value[date] ?? ""}
-              onChange={(event) => onChange({ [date]: event.target.value || null })}
-            />
-          )}
-        </Field>
-      </div>
+          <Field label="Box speed (ISO)">
+            {(props) => (
+              <Input {...props} name="iso" type="number" inputMode="numeric" min={1} max={100000}
+                value={value.iso ?? ""} placeholder="400"
+                onChange={(event) => {
+                  automaticISO.current = !event.target.value;
+                  onChange({ iso: event.target.value ? event.target.valueAsNumber : null });
+                }}
+              />
+            )}
+          </Field>
+          <FormatPicker value={value} onChange={onChange} />
+          <MetadataInput
+            name="lab"
+            label="Developed at"
+            value={value.lab}
+            catalog={labs}
+            placeholder="Home / lab name"
+            onChange={(lab) => onChange({ lab: lab || null })}
+          />
+          <Field label="Date developed">
+            {(props) => (
+              <Input {...props} name="dateDeveloped" type="date" min="0001-01-01" max="9999-12-31"
+                className="min-w-0" value={value.dateDeveloped ?? ""}
+                onChange={(event) => onChange({ dateDeveloped: event.target.value || null })}
+              />
+            )}
+          </Field>
+        </div>
+      )}
     </fieldset>
   );
 }

@@ -1,3 +1,4 @@
+import { vaultCaptures } from "@/lib/vaultCaptures";
 import { requireVaultSession } from "@/lib/vaultSession";
 import { prisma } from "@/lib/prisma";
 import { VaultChrome } from "@/components/vault/VaultChrome";
@@ -14,7 +15,8 @@ export default async function VaultLayout({
   const session = await requireVaultSession();
   // Fetched here rather than in the palette so the palette opens instantly
   // with no loading state. A vault is a few hundred rows at most.
-  const [rolls, archives] = await Promise.all([
+  const [captures, rolls, archives] = await Promise.all([
+    vaultCaptures(session.user.id),
     prisma.roll.findMany({
       where: { userId: session.user.id },
       orderBy: { updatedAt: "desc" },
@@ -27,8 +29,12 @@ export default async function VaultLayout({
     }),
   ]);
 
+  const history = recentMetadata(rolls.flatMap((roll) => roll.isDigital
+    ? (captures.groups.get(roll.id) ?? []).map((photo) => ({ ...roll, ...photo }))
+    : [roll]));
+
   const paletteItems: PaletteItem[] = [
-    ...rolls.map((roll) => ({
+    ...rolls.map(captures.summarize).map((roll) => ({
       id: roll.id,
       title: roll.title,
       href: `/vault/rolls/${roll.id}`,
@@ -51,7 +57,7 @@ export default async function VaultLayout({
       <VaultChrome username={session.user.name} items={paletteItems} />
       {/* Bottom padding clears the mobile tab bar. */}
       <main id="vault-content" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-6 sm:px-6 sm:pb-16 sm:pt-8">
-        <MetadataHistoryProvider history={recentMetadata(rolls)}>
+        <MetadataHistoryProvider history={history}>
           {children}
         </MetadataHistoryProvider>
       </main>

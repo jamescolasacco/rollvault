@@ -1,3 +1,4 @@
+import { PHOTO_CAPTURE_SELECT } from "@/lib/photoCapture";
 import { ROLL_METADATA_SELECT } from "@/lib/rollCardSelect";
 import { notFound } from "next/navigation";
 import { requireVaultSession } from "@/lib/vaultSession";
@@ -36,6 +37,7 @@ export default async function RollEditorPage({
       description: true,
       dateDeveloped: true,
       dateTaken: true,
+      showPhotoDetails: true,
       coverImage: true,
       showOnProfile: true,
       pinOrder: true,
@@ -53,6 +55,7 @@ export default async function RollEditorPage({
           height: true,
           blurDataUrl: true,
           caption: true,
+          ...PHOTO_CAPTURE_SELECT,
           orderIndex: true,
         },
       },
@@ -81,6 +84,7 @@ export default async function RollEditorPage({
         coverImage: roll.coverImage,
         showOnProfile: roll.showOnProfile,
         isDigital: roll.isDigital,
+        showPhotoDetails: roll.showPhotoDetails,
         sensorFormat: roll.sensorFormat,
         dateTaken: roll.dateTaken?.toISOString().slice(0, 10) ?? null,
         filmStock: roll.filmStock,

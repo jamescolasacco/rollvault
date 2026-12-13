@@ -1,3 +1,4 @@
+import { vaultCaptures } from "@/lib/vaultCaptures";
 import { ROLL_METADATA_SELECT } from "@/lib/rollCardSelect";
 import { requireVaultSession } from "@/lib/vaultSession";
 import { prisma } from "@/lib/prisma";
@@ -12,6 +13,7 @@ export const metadata = { title: "Rolls" };
 export default async function AllRollsPage() {
   const session = await requireVaultSession();
 
+  const captures = await vaultCaptures(session.user.id);
   const rolls = await prisma.roll.findMany({
     where: { userId: session.user.id },
     orderBy: { updatedAt: "desc" },
@@ -70,7 +72,7 @@ export default async function AllRollsPage() {
           />
         </Reveal>
       ) : (
-        <RollsGrid initialRolls={rolls} />
+        <RollsGrid initialRolls={rolls.map(captures.summarize)} />
       )}
     </div>
   );

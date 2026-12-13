@@ -17,11 +17,12 @@ function lazySuggestions(...args: Parameters<typeof buildSuggestions>) {
 }
 
 export function MetadataInput({
-  name, label, placeholder, value, catalog, onChange, action, onBlur,
+  name, label, placeholder, value, catalog, onChange, action, onBlur, maxLength = 80,
 }: {
   name: SuggestionField | "formatChoice";
   label: string;
   placeholder: string;
+  maxLength?: number;
   value: string | null;
   catalog: CatalogEntry[];
   onChange: (text: string, selection?: CatalogEntry) => void;
@@ -90,7 +91,7 @@ export function MetadataInput({
               id={id}
               name={name}
               placeholder={placeholder}
-              maxLength={80}
+              maxLength={maxLength}
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}

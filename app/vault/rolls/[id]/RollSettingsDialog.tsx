@@ -101,17 +101,19 @@ export function RollSettingsDialog({
           description: draft.description,
           isDigital: draft.isDigital,
           previousIsDigital: roll.isDigital,
-          sensorFormat: draft.sensorFormat,
-          dateTaken: draft.dateTaken || null,
-          dateDeveloped: draft.dateDeveloped || null,
+          showPhotoDetails: draft.showPhotoDetails,
+          previousShowPhotoDetails: roll.showPhotoDetails,
           showOnProfile: draft.showOnProfile,
-          filmStock: draft.filmStock,
-          filmFormat: draft.filmFormat,
-          frameSize: draft.frameSize,
-          camera: draft.camera,
-          lens: draft.lens,
-          iso: draft.iso,
-          lab: draft.lab,
+          ...(!draft.isDigital && {
+            dateDeveloped: draft.dateDeveloped || null,
+            filmStock: draft.filmStock,
+            filmFormat: draft.filmFormat,
+            frameSize: draft.frameSize,
+            camera: draft.camera,
+            lens: draft.lens,
+            iso: draft.iso,
+            lab: draft.lab,
+          }),
           archiveIds: draft.archiveIds,
           previousArchiveIds: roll.archiveIds,
           previousShowOnProfile: roll.showOnProfile,
@@ -132,6 +134,7 @@ export function RollSettingsDialog({
         title: updated.title,
         description: updated.description,
         isDigital: updated.isDigital,
+        showPhotoDetails: updated.showPhotoDetails,
         sensorFormat: updated.sensorFormat,
         dateTaken: updated.dateTaken?.slice(0, 10) ?? null,
         dateDeveloped: updated.dateDeveloped?.slice(0, 10) ?? null,
@@ -384,14 +387,18 @@ export function RollSettingsDialog({
 
             <RollMetadataFields
               value={draft}
+              disabled={uploading}
               onChange={(patch) => setDraft((current) => ({ ...current, ...patch }))}
             />
 
+            {uploading && <p role="status" className="text-xs text-text-muted">
+              Wait for uploads to finish before changing capture settings.
+            </p>}
             {draft.isDigital !== roll.isDigital && (
               <p role="status" className="text-xs text-text-muted">
                 {draft.isDigital
-                  ? "Saving as digital clears the film stock, format, lab and development date. Your photos stay in place."
-                  : "Saving as film clears the sensor format and capture date. Your photos stay in place."}
+                  ? "Switching to digital clears the film details. Existing scans can be edited individually or in a group."
+                  : "Switching to film hides individual photo details. Switch back to digital to use them again."}
               </p>
             )}
 
