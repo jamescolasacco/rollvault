@@ -104,8 +104,8 @@ export function RollSettingsDialog({
           showPhotoDetails: draft.showPhotoDetails,
           previousShowPhotoDetails: roll.showPhotoDetails,
           showOnProfile: draft.showOnProfile,
+          dateDeveloped: draft.dateDeveloped || null,
           ...(!draft.isDigital && {
-            dateDeveloped: draft.dateDeveloped || null,
             filmStock: draft.filmStock,
             filmFormat: draft.filmFormat,
             frameSize: draft.frameSize,
@@ -397,8 +397,8 @@ export function RollSettingsDialog({
             {draft.isDigital !== roll.isDigital && (
               <p role="status" className="text-xs text-text-muted">
                 {draft.isDigital
-                  ? "Switching to digital clears the film details. Existing scans can be edited individually or in a group."
-                  : "Switching to film hides individual photo details. Switch back to digital to use them again."}
+                  ? "Switching to digital clears film details, including the development date. Existing scans can be edited individually or in a group."
+                  : "Switching to film clears the export date and hides individual photo details."}
               </p>
             )}
 

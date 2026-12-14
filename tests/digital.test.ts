@@ -83,6 +83,26 @@ test("digital rolls use capture dates and sensor metadata in the gallery and sea
   assert.ok("error" in parseNewRoll(form));
 });
 
+test("digital export dates are optional, validated and independent of capture dates", () => {
+  const form = new FormData();
+  form.set("isDigital", "true");
+  form.set("dateTaken", "2024-02-29");
+  form.set("dateDeveloped", "2024-03-09");
+  const roll = parseNewRoll(form);
+  assert.ok("data" in roll);
+  assert.deepEqual(roll.data.dateTaken, new Date("2024-02-29"));
+  assert.deepEqual(roll.data.dateDeveloped, new Date("2024-03-09"));
+  for (const date of ["2025-02-29", "0000-01-01", "yesterday"]) {
+    form.set("dateDeveloped", date);
+    assert.deepEqual(parseNewRoll(form), { error: "Enter a valid export date." });
+  }
+  form.set("dateDeveloped", "");
+  const undated = parseNewRoll(form);
+  assert.ok("data" in undated);
+  assert.equal(undated.data.dateDeveloped, null);
+  assert.deepEqual(undated.data.dateTaken, new Date("2024-02-29"));
+});
+
 test("digital collections need no typing and keep photo visibility separate from listing", () => {
   const form = new FormData();
   form.set("isDigital", "true");

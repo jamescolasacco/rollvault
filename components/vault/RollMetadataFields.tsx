@@ -35,6 +35,8 @@ export function RollMetadataFields({
 }) {
   const { isDigital } = value;
   const automaticISO = useRef(value.iso === null);
+  // Keep each medium's date while switching back and forth in an unsaved draft.
+  const otherDate = useRef<string | null>(null);
   const lastFilmCamera = useRef(value.isDigital ? null : value.camera);
   const filmDraft = useRef({ camera: value.isDigital ? null : value.camera,
     iso: value.isDigital ? null : value.iso, lens: value.isDigital ? null : value.lens });
@@ -46,8 +48,21 @@ export function RollMetadataFields({
         camera: fromSearch ? lastFilmCamera.current : value.camera, iso: value.iso, lens: value.lens,
       };
     }
-    onChange({ isDigital: digital, ...(!digital && filmDraft.current) });
+    const dateDeveloped = otherDate.current;
+    otherDate.current = value.dateDeveloped;
+    onChange({ isDigital: digital, dateDeveloped, ...(!digital && filmDraft.current) });
   }
+
+  const rollDate = (
+    <Field label={isDigital ? "Export date" : "Date developed"}>
+      {(props) => (
+        <Input {...props} name="dateDeveloped" type="date" min="0001-01-01" max="9999-12-31"
+          className="min-w-0" value={value.dateDeveloped ?? ""}
+          onChange={(event) => onChange({ dateDeveloped: event.target.value || null })}
+        />
+      )}
+    </Field>
+  );
 
   return (
     <fieldset className="min-w-0 space-y-4" disabled={disabled}>
@@ -68,6 +83,7 @@ export function RollMetadataFields({
       {children}
       {isDigital ? (
         <>
+          {rollDate}
           <input type="hidden" name="showPhotoDetails" value={String(value.showPhotoDetails)} />
           <SwitchField
             label="Show photo details in gallery"
@@ -122,14 +138,7 @@ export function RollMetadataFields({
             placeholder="Home / lab name"
             onChange={(lab) => onChange({ lab: lab || null })}
           />
-          <Field label="Date developed">
-            {(props) => (
-              <Input {...props} name="dateDeveloped" type="date" min="0001-01-01" max="9999-12-31"
-                className="min-w-0" value={value.dateDeveloped ?? ""}
-                onChange={(event) => onChange({ dateDeveloped: event.target.value || null })}
-              />
-            )}
-          </Field>
+          {rollDate}
         </div>
       )}
     </fieldset>

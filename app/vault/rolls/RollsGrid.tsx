@@ -46,8 +46,8 @@ export default function RollsGrid({ initialRolls }: { initialRolls: Roll[] }) {
           return a._count.photos - b._count.photos;
         case "rollDate":
           return (
-            (time(a.isDigital ? a.dateTaken : a.dateDeveloped) || time(a.createdAt)) -
-            (time(b.isDigital ? b.dateTaken : b.dateDeveloped) || time(b.createdAt))
+            (time(a.dateDeveloped ?? a.dateTaken ?? a.createdAt)) -
+            (time(b.dateDeveloped ?? b.dateTaken ?? b.createdAt))
           );
         default:
           return time(a.updatedAt) - time(b.updatedAt);

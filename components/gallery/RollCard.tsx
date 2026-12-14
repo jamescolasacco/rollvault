@@ -11,6 +11,7 @@ export interface RollCardData extends FilmMetaFields {
   title: string;
   description?: string | null;
   coverImage?: string | null;
+  dateDeveloped?: Date | null;
   photos: { url: string; thumbUrl?: string | null; blurDataUrl?: string | null }[];
   _count: { photos: number };
 }
@@ -36,6 +37,8 @@ export function RollCard({
   priority?: boolean;
 }) {
   const cover = roll.coverImage || (roll.photos[0] ? imageSrc(roll.photos[0], "thumb") : null);
+  const countLabel = roll.isDigital ? "photo" : "frame";
+  const dateLabel = roll.isDigital ? "Exported" : "Developed";
   const blur = roll.coverImage ? undefined : roll.photos[0]?.blurDataUrl ?? undefined;
 
   return (
@@ -87,8 +90,16 @@ export function RollCard({
           <h3 className="truncate text-lg font-semibold tracking-tight text-text sm:text-xl">
             {roll.title}
           </h3>
-          <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.16em] text-text-faint sm:text-[11px]">
-            {roll._count.photos} {roll._count.photos === 1 ? "frame" : "frames"}
+          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-text-faint sm:text-[11px]">
+            <span>{roll._count.photos} {countLabel}{roll._count.photos !== 1 && "s"}</span>
+            {roll.dateDeveloped && (
+              <time dateTime={roll.dateDeveloped.toISOString().slice(0, 10)} title={dateLabel}>
+                <span className="sr-only">{dateLabel} </span>
+                {roll.dateDeveloped.toLocaleDateString("en-US", {
+                  month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
+                })}
+              </time>
+            )}
           </p>
           <FilmMeta roll={roll.isDigital ? { isDigital: true } : roll} className="mt-2.5" limit={2} />
         </div>

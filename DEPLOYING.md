@@ -10,6 +10,15 @@ Allow a 32 MiB request body at the reverse proxy for photo and cover uploads.
 Each request carries one image of up to 30 MiB plus multipart form data.
 The app limits form overhead to 64 KiB and avatars to 10 MiB.
 
+## Profile roll order upgrade
+
+Regenerate the Prisma client before building. For an existing vault without
+`User.profileRollOrder`, back up the database and uploads, stop RollVault,
+then run `npx --no-install prisma db execute --schema prisma/schema.prisma --file prisma/profile-roll-order.sql` once.
+Check SQLite integrity and row counts before restarting. The new column
+defaults to the existing order. Digital export dates use the same calendar
+field as film development dates and leave capture metadata untouched.
+
 ## Profile links upgrade
 
 For existing vaults without the optional `User.profileLinks` column, back up SQLite and uploads, stop RollVault and apply [profile-links.sql](prisma/profile-links.sql) once with `npx --no-install prisma db execute --schema prisma/schema.prisma --file prisma/profile-links.sql`. Verify SQLite integrity and unchanged row counts. Regenerate the Prisma client before building. New databases include this column automatically. Older builds ignore it.

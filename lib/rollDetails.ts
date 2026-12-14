@@ -95,15 +95,18 @@ export function parseRollDetails(body: unknown): RollPatch {
     }
   }
 
+  // dateDeveloped holds the roll's development or export date. Capture dates
+  // belong to the original exposure and remain independent.
+  const rollDate = input.isDigital === true ? "export" : input.isDigital === false ? "development" : "roll";
   for (const field of ["dateDeveloped", "dateTaken"] as const) {
     const date = input[field];
     if (date === undefined) continue;
-    const error = field === "dateTaken" ? "Enter a valid capture date." : "Enter a valid development date.";
+    const error = `Enter a valid ${field === "dateTaken" ? "capture" : rollDate} date.`;
     if (date === null || date === "") data[field] = null;
     else if (typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
       const parsed = new Date(date);
       // JavaScript silently moves e.g. February 30 into March.
-      if (Number.isNaN(parsed.valueOf()) || parsed.toISOString().slice(0, 10) !== date) {
+      if (Number.isNaN(parsed.valueOf()) || parsed.getUTCFullYear() < 1 || parsed.toISOString().slice(0, 10) !== date) {
         return { error };
       }
       data[field] = parsed;
@@ -117,7 +120,6 @@ export function parseRollDetails(body: unknown): RollPatch {
     data.isDigital = input.isDigital;
     if (data.isDigital) {
       data.filmStock = data.filmFormat = data.frameSize = data.lab = null;
-      data.dateDeveloped = null;
     } else {
       data.sensorFormat = data.dateTaken = null;
     }

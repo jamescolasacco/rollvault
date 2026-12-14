@@ -3,6 +3,7 @@ import { requireVaultSession } from "@/lib/vaultSession";
 import { PUBLIC_ROLL_FILTER } from "@/lib/rollPins";
 import { prisma } from "@/lib/prisma";
 import { readProfileLinks } from "@/lib/profileLinks";
+import { isProfileRollOrder } from "@/lib/profileRollOrder";
 import ProfileEditor from "./ProfileEditor";
 
 export const metadata = { title: "Profile" };
@@ -17,6 +18,7 @@ export default async function ProfilePage() {
         username: true,
         bio: true,
         profileLinks: true,
+        profileRollOrder: true,
         avatar: true,
         tier: true,
         email: true,
@@ -46,5 +48,6 @@ export default async function ProfilePage() {
 
   const { profileLinks, ...profile } = user;
   const links = readProfileLinks(profileLinks, user.tier);
-  return <ProfileEditor key={user.tier} user={{ ...profile, links, photoCount }} rolls={rolls} />;
+  const profileRollOrder = isProfileRollOrder(user.profileRollOrder) ? user.profileRollOrder : "created";
+  return <ProfileEditor key={user.tier} user={{ ...profile, profileRollOrder, links, photoCount }} rolls={rolls} />;
 }

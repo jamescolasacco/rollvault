@@ -15,6 +15,7 @@ export const ROLL_METADATA_SELECT = {
 export const ROLL_CARD_SELECT = {
   id: true,
   pinOrder: true,
+  dateDeveloped: true,
   slug: true,
   title: true,
   description: true,

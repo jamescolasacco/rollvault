@@ -92,7 +92,20 @@ test("profile saves and public links use the owner's current tier, even after a 
   const social = { platform: "instagram", value: "@nightwalks" };
   const website = { platform: "website", value: "portfolio.example/work" };
   try {
-    await prisma.user.create({ data: { id, username: id, password: "stub", email: "test@example.com", emailVerified: true } });
+    const owner = await prisma.user.create({ data: { id, username: id, password: "stub", email: "test@example.com", emailVerified: true } });
+    await t.test("roll order is saved independently and invalid values reject the entire edit", async () => {
+      assert.equal(owner.profileRollOrder, "created");
+      for (const profileRollOrder of ["oldest", "created", "newest"]) {
+        const result = await save({ profileRollOrder });
+        assert.equal(result.status, 200);
+        assert.equal((await result.json()).user.profileRollOrder, profileRollOrder);
+      }
+      for (const profileRollOrder of ["bad", null, { set: "created" }]) {
+        assert.equal((await save({ profileRollOrder, bio: "Not saved" })).status, 400);
+      }
+      const stored = await prisma.user.findUniqueOrThrow({ where: { id }, select: { profileRollOrder: true, bio: true } });
+      assert.deepEqual(stored, { profileRollOrder: "newest", bio: null });
+    });
     assert.doesNotMatch(await page(), /Profile links/);
     for (const level of ["FREE", "PRO"]) {
       await tier(level);
@@ -139,6 +152,7 @@ test("profile saves and public links use the owner's current tier, even after a 
     const clearedUser = (await cleared.json()).user;
     assert.deepEqual(clearedUser.links, []);
     assert.equal(clearedUser.bio, "Hello");
+    assert.equal(clearedUser.profileRollOrder, "newest");
     assert.doesNotMatch(await page(), /Profile links/);
     assert.match(await page(), /Hello/);
   } finally {

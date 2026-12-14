@@ -10,12 +10,14 @@ import { Button } from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, Label, Textarea } from "@/components/ui/Field";
+import { Select } from "@/components/ui/Select";
 import { ShareButton } from "@/components/ShareButton";
 import { Badge } from "@/components/ui/primitives";
 import { Reveal } from "@/components/ui/Reveal";
 import { toast } from "@/components/ui/Toast";
 import { getCroppedImg } from "@/lib/cropImage";
 import { parseProfileLinks, type ProfileLink } from "@/lib/profileLinks";
+import { isProfileRollOrder, PROFILE_ROLL_ORDERS, type ProfileRollOrder } from "@/lib/profileRollOrder";
 import AccountSecurityCard from "./AccountSecurityCard";
 import PinnedRollsManager, { type PinnableRoll } from "./PinnedRollsManager";
 import ProfileLinkFields, { type LinkMode } from "./ProfileLinkFields";
@@ -34,6 +36,7 @@ export default function ProfileEditor({
     totpEnabled: boolean;
     bio: string | null;
     links: ProfileLink[];
+    profileRollOrder: ProfileRollOrder;
     avatar: string | null;
     tier: string;
     photoCount: number;
@@ -46,6 +49,8 @@ export default function ProfileEditor({
   const previewRef = React.useRef<React.RefObject<HTMLImageElement> | null>(null);
 
   const [bio, setBio] = React.useState(user.bio ?? "");
+  const [rollOrder, setRollOrder] = React.useState(user.profileRollOrder);
+  const [savedRollOrder, setSavedRollOrder] = React.useState(user.profileRollOrder);
   const [links, setLinks] = React.useState(user.links);
   const [savedLinks, setSavedLinks] = React.useState(user.links);
   const [linkMode, setLinkMode] = React.useState<LinkMode>(null);
@@ -84,7 +89,8 @@ export default function ProfileEditor({
   const linksDirty = draftLinks.length !== savedLinks.length || draftLinks.some((link, i) =>
     link.platform !== savedLinks[i].platform || link.value !== savedLinks[i].value
   );
-  const profileDirty = bioDirty || linksDirty;
+  const orderDirty = rollOrder !== savedRollOrder;
+  const profileDirty = bioDirty || linksDirty || orderDirty;
 
   function changeMode(mode: LinkMode) {
     setLinkError("");
@@ -114,6 +120,7 @@ export default function ProfileEditor({
         body: JSON.stringify({
           bio: bioDirty ? bio : undefined,
           links: linksDirty ? parsed : undefined,
+          profileRollOrder: orderDirty ? rollOrder : undefined,
         }),
       });
       const data = await res.json();
@@ -127,6 +134,7 @@ export default function ProfileEditor({
       }
       changeMode(null);
       setSavedBio(bio);
+      setSavedRollOrder(rollOrder);
       toast.success("Profile saved");
       router.refresh();
     } catch {
@@ -305,6 +313,23 @@ export default function ProfileEditor({
                 }
               }}
             />
+
+            <fieldset disabled={savingProfile} className="min-w-0 space-y-1.5">
+              <legend className="label-mono text-text-subtle">Roll order</legend>
+              <Select
+                ariaLabel="Roll order"
+                value={rollOrder}
+                options={[...PROFILE_ROLL_ORDERS]}
+                onValueChange={(value) => {
+                  if (isProfileRollOrder(value)) setRollOrder(value);
+                }}
+                className="h-auto min-h-10 w-full py-2 text-left disabled:opacity-50 sm:w-64"
+              />
+              <p className="text-xs text-text-faint">
+                Roll date uses the export date for digital and the development date for film. Pinned rolls stay first.
+                {rollOrder !== "created" && " Undated rolls come last."}
+              </p>
+            </fieldset>
 
             <Button
               type="submit"

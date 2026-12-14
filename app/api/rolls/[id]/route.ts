@@ -47,13 +47,15 @@ export async function PATCH(
         return NextResponse.json({ error: "The roll type changed elsewhere. Refresh this roll and try again." }, { status: 409 });
       }
       if (data.isDigital === undefined && (roll.isDigital
-        ? data.filmStock || data.filmFormat || data.frameSize || data.lab || data.dateDeveloped
+        ? data.filmStock || data.filmFormat || data.frameSize || data.lab
         : data.sensorFormat || data.dateTaken)) {
         return NextResponse.json({ error: "These details don’t match the roll type." }, { status: 400 });
       }
 
-      // Do not carry film equipment or box speed into a digital collection.
+      // A medium change must not silently turn a development date into an
+      // export date (or vice versa), or carry over the previous equipment.
       if (data.isDigital !== undefined && data.isDigital !== roll.isDigital) {
+        data.dateDeveloped ??= null;
         data.camera ??= null;
         data.lens ??= null;
         data.iso ??= null;

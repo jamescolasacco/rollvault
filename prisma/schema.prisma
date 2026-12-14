@@ -18,6 +18,7 @@ model User {
   totpPendingSecret   String?
   bio                 String?
   profileLinks        String?
+  profileRollOrder    String               @default("created")
   avatar              String?
   tier                String               @default("FREE")
   failedSignInAttempts Int                @default(0)
@@ -43,6 +44,7 @@ model Roll {
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   photos        Photo[]
   archives      Archive[]
+  /// User-entered development date for film or export date for digital (UTC calendar day).
   dateDeveloped DateTime?
 
   // Existing rolls stay on film. Digital capture dates and sensors are

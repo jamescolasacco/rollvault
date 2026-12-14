@@ -110,7 +110,7 @@ export default async function PublicRollPage({
 
   if (!roll) notFound();
 
-  const rollDate = (roll.isDigital ? (roll.dateTaken && new Date(roll.dateTaken)) : roll.dateDeveloped) || roll.createdAt;
+  const rollDate = roll.dateDeveloped ?? (roll.dateTaken ? new Date(roll.dateTaken) : roll.createdAt);
 
   return (
     // data-surface="gallery" flips the token layer: accent collapses to
@@ -138,8 +138,10 @@ export default async function PublicRollPage({
           <FilmMeta roll={roll} className="justify-center" />
           <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-text-faint sm:text-[11px]">
             {roll.photos.length} {roll.isDigital ? "photo" : "frame"}{roll.photos.length !== 1 && "s"} ·{" "}
-            <time dateTime={rollDate.toISOString()}>
+            {roll.dateDeveloped && (roll.isDigital ? "Exported " : "Developed ")}
+            <time dateTime={rollDate.toISOString().slice(0, 10)}>
               {rollDate.toLocaleDateString("en-US", {
+                day: roll.dateDeveloped ? "numeric" : undefined,
                 month: "long",
                 year: "numeric",
                 timeZone: "UTC",

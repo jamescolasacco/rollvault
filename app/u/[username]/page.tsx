@@ -1,3 +1,4 @@
+import { orderProfileRolls } from "@/lib/profileRollOrder";
 import { ROLL_CARD_SELECT } from "@/lib/rollCardSelect";
 import { PUBLIC_ROLL_FILTER } from "@/lib/rollPins";
 import { cache } from "react";
@@ -21,6 +22,7 @@ const getProfile = cache(async (username: string) => {
       username: true,
       bio: true,
       profileLinks: true,
+      profileRollOrder: true,
       tier: true,
       avatar: true,
       archives: {
@@ -92,7 +94,9 @@ export default async function PublicProfilePage({
   const pinnedRolls = user.rolls
     .filter((roll) => roll.pinOrder !== null)
     .sort((a, b) => Number(a.pinOrder) - Number(b.pinOrder));
-  const standaloneRolls = user.rolls.filter((roll) => roll.pinOrder === null);
+  const unpinned = (rolls: typeof user.rolls) =>
+    orderProfileRolls(rolls.filter((roll) => roll.pinOrder === null), user.profileRollOrder);
+  const standaloneRolls = unpinned(user.rolls);
   // Pinned cards appear once, but still count toward their archives. Keep
   // the archive link available even if every member is pinned.
   const visibleArchives = user.archives.filter((archive) => archive.rolls.length);
@@ -232,7 +236,7 @@ export default async function PublicProfilePage({
                         {archive.rolls.length === 1 ? "This roll is pinned above." : "All rolls are pinned above."}
                       </p>
                     )}
-                    {archive.rolls.filter((roll) => roll.pinOrder === null).map((roll, i) => (
+                    {unpinned(archive.rolls).map((roll, i) => (
                       <Reveal key={roll.id} index={i} delay={0.14}>
                         <RollCard
                           roll={roll}

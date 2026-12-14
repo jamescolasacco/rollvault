@@ -1,3 +1,4 @@
+import { orderProfileRolls } from "@/lib/profileRollOrder";
 import { ROLL_CARD_SELECT } from "@/lib/rollCardSelect";
 import { PUBLIC_ROLL_FILTER } from "@/lib/rollPins";
 import { cache } from "react";
@@ -20,7 +21,7 @@ const getArchive = cache(async (username: string, id: string) => {
       title: true,
       description: true,
       showOnProfile: true,
-      user: { select: { username: true } },
+      user: { select: { profileRollOrder: true } },
       rolls: {
         where: {
           user: { username },
@@ -108,7 +109,7 @@ export default async function PublicArchivePage({
               />
             </Reveal>
           ) : (
-            archive.rolls.map((roll, i) => (
+            orderProfileRolls(archive.rolls, archive.user.profileRollOrder).map((roll, i) => (
               <Reveal key={roll.id} index={i} delay={0.06}>
                 <RollCard
                   roll={roll}

@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { parseProfileLinks, readProfileLinks } from "@/lib/profileLinks";
+import { isProfileRollOrder } from "@/lib/profileRollOrder";
 import {
     isValidEmail,
     normalizeEmail,
@@ -33,7 +34,7 @@ export async function PATCH(req: Request) {
         if (!body || typeof body !== "object" || Array.isArray(body)) {
             return NextResponse.json({ error: "Invalid profile details." }, { status: 400 });
         }
-        const { bio, avatar, email, currentPassword, links } = body;
+        const { bio, avatar, email, currentPassword, links, profileRollOrder } = body;
 
         const currentUser = await prisma.user.findUnique({
             where: { id: session.user.id },
@@ -56,6 +57,12 @@ export async function PATCH(req: Request) {
             return NextResponse.json({ error: "Bio must be at most 280 characters." }, { status: 400 });
         }
         if (bio !== undefined) dataToUpdate.bio = bio;
+        if (profileRollOrder !== undefined) {
+            if (!isProfileRollOrder(profileRollOrder)) {
+                return NextResponse.json({ error: "Choose a valid roll order." }, { status: 400 });
+            }
+            dataToUpdate.profileRollOrder = profileRollOrder;
+        }
         if (links !== undefined) {
             const parsed = parseProfileLinks(links, currentUser.tier === "ADMIN");
             if ("error" in parsed) {
@@ -106,6 +113,7 @@ export async function PATCH(req: Request) {
             username: true,
             bio: true,
             profileLinks: true,
+            profileRollOrder: true,
             tier: true,
             avatar: true,
             email: true,

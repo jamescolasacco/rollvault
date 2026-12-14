@@ -38,6 +38,41 @@ test("profile, archive links and roll previews agree on what is listed", async (
     assert.deepEqual(meta.openGraph?.images, [{ url: "/uploads/cover.webp" }]);
     assert.equal(meta.robots, undefined);
 
+    await t.test("profile and archive roll dates use export and development days, keeping pins first", async () => {
+      const series = await prisma.archive.create({ data: { userId, title: "Series" } });
+      const dates = [
+        { slug: "export", isDigital: true, dateTaken: new Date("2019-02-01"), dateDeveloped: new Date("2025-06-07") },
+        { slug: "film", dateDeveloped: new Date("2023-01-02") },
+        { slug: "tie", dateDeveloped: new Date("2025-06-07") },
+        { slug: "undated", isDigital: true, dateTaken: new Date("2026-02-01") },
+      ];
+      for (const [i, data] of dates.entries()) {
+        for (const archived of [false, true]) {
+          const slug = archived ? `series-${data.slug}` : data.slug;
+          await prisma.roll.create({ data: {
+            ...data, userId, slug, title: slug, createdAt: new Date(Date.UTC(2026, 4, i + 1)),
+            archives: archived ? { connect: { id: series.id } } : undefined,
+          } });
+        }
+      }
+      const cards = (html: string) => Array.from(html.matchAll(/href="\/u\/photographer\/([\w-]+)"/g), m => m[1]);
+      const expectOrder = async (order: string[]) => {
+        const page = await profileMarkup();
+        const archived = order.map(slug => `series-${slug}`);
+        assert.deepEqual(cards(page), ["dusk", ...order, ...archived]);
+        assert.deepEqual(cards(await archiveMarkup(series.id)), archived);
+        assert.equal(page.match(/<time\b[^>]* datetime="2025-06-07"/gi)?.length, 4);
+        assert.equal(page.match(/<time\b[^>]* datetime="2023-01-02"/gi)?.length, 2);
+        assert.doesNotMatch(page, /2019-02-01|2026-02-01/);
+      };
+      assert.equal(user.profileRollOrder, "created");
+      await expectOrder(["undated", "tie", "film", "export"]);
+      await prisma.user.update({ where: { id: userId }, data: { profileRollOrder: "newest" } });
+      await expectOrder(["tie", "export", "film", "undated"]);
+      await prisma.user.update({ where: { id: userId }, data: { profileRollOrder: "oldest" } });
+      await expectOrder(["film", "tie", "export", "undated"]);
+    });
+
     const unlisted = await prisma.archive.create({
       data: { userId, title: "By link", rolls, showOnProfile: false },
     });

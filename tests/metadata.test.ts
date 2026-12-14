@@ -199,9 +199,16 @@ test("creating and editing a roll persists free text and intentional ISO overrid
       }), { params: Promise.resolve({ id: saved.id }) });
       assert.equal(response.status, status);
     }
-    const renamed = await patch({ title: "Street" });
+    const exported = await patch({ dateDeveloped: "2025-11-12" });
+    assert.deepEqual(exported.dateDeveloped, new Date("2025-11-12"));
+    assert.deepEqual(exported.dateTaken, digital.dateTaken);
+    const renamed = await patch({ isDigital: true, title: "Street" });
     assert.equal(renamed.sensorFormat, "Full frame");
+    assert.deepEqual(renamed.dateDeveloped, exported.dateDeveloped);
+    assert.equal((await patch({ isDigital: true, dateDeveloped: null })).dateDeveloped, null);
+    await patch({ isDigital: true, dateDeveloped: "2025-12-01" });
     const film = await patch({ isDigital: false, filmFormat: "120" });
+    assert.equal(film.dateDeveloped, null);
     assert.equal(film.dateTaken, null);
     assert.equal(film.sensorFormat, null);
     assert.equal(film.filmFormat, "120");
