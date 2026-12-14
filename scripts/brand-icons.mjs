@@ -19,17 +19,17 @@ for (const [path, size] of [
   ["icons/icon-192.png", 192],
   ["icons/icon-512.png", 512],
 ]) {
-  await icon(size, "-80 -51 196 196").flatten({ background }).toFile(`public/${path}`);
+  await icon(size, "-80 -46 186 186").flatten({ background }).toFile(`public/${path}`);
 }
-await icon(512, "-101 -71 238 238").flatten({ background }).toFile("public/icons/icon-maskable-512.png");
+await icon(512, "-102 -68 232 232").flatten({ background }).toFile("public/icons/icon-maskable-512.png");
 
 // Preserve the original image URL for existing links and cached pages.
 await sharp(Buffer.from(logo), { density: 720 }).png().toFile("public/logo.png");
 
 // Give the light R contrast in both light and dark browser tabs.
-const tabBackground = `<rect x="-68" y="-37" width="174" height="174" rx="34" fill="${background}"/>`;
+const tabBackground = `<rect x="-68" y="-33" width="164" height="164" rx="32" fill="${background}"/>`;
 const sizes = [16, 24, 32, 48, 64];
-const images = await Promise.all(sizes.map(size => icon(size, "-68 -37 174 174", tabBackground).toBuffer()));
+const images = await Promise.all(sizes.map(size => icon(size, "-68 -33 164 164", tabBackground).toBuffer()));
 const directory = Buffer.alloc(6 + images.length * 16);
 directory.writeUInt16LE(1, 2);
 directory.writeUInt16LE(images.length, 4);
