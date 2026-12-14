@@ -19,7 +19,7 @@ RollVault organizes film and digital photos into rolls. Group your rolls into ar
 
 ## Profile links
 
-In **Profile**, choose **Add link** below your bio. Paste a supported social profile URL or choose a platform and enter a handle. **Save profile** publishes up to eight links in order. Remove a row and save again to take a link down.
+In **Profile**, choose **Add link** below your bio. Paste a supported social profile URL or choose a platform and enter a handle. Choose **Done** to collapse the editor. Tap a link to edit or remove it. With two or more links, choose **Reorder** and drag the handles or use the up and down arrows. Choose **Save profile** to publish up to eight links in the order shown.
 
 Only accounts on the ADMIN tier can add a **Website**. The server checks the account tier on save and when displaying the profile. Social links point directly to the chosen platform without tracking parameters. Bios stay plain text.
 

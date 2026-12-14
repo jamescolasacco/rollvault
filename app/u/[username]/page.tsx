@@ -7,7 +7,7 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import { ArrowUpRight, Film, Pin } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { PROFILE_PLATFORMS, profileLinkHref, readProfileLinks } from "@/lib/profileLinks";
+import { profileLinkItems, readProfileLinks } from "@/lib/profileLinks";
 import { GalleryHeader } from "@/components/gallery/GalleryHeader";
 import { RollCard } from "@/components/gallery/RollCard";
 import { Reveal } from "@/components/ui/Reveal";
@@ -134,31 +134,21 @@ export default async function PublicProfilePage({
             )}
           </p>
           {links.length > 0 && (
-            <nav aria-label="Profile links" className="mt-4 flex max-w-full flex-wrap justify-center gap-2">
-              {links.map((link) => {
-                const href = profileLinkHref(link);
-                const website = link.platform === "website" ? new URL(href) : null;
-                const label = website?.hostname.replace(/^www\./, "") ??
-                  PROFILE_PLATFORMS.find(({ id }) => id === link.platform)?.label;
-                const repeated = links.some((other) => other !== link && other.platform === link.platform &&
-                  (!website || new URL(profileLinkHref(other)).hostname === website.hostname));
-                return (
-                  <a
-                    key={href}
-                    href={href}
-                    target="_blank"
-                    rel="noopener noreferrer nofollow ugc"
-                    title={href}
-                    aria-label={website ? href : `${label} · ${link.value}`}
-                    className="inline-flex min-h-10 min-w-0 max-w-full items-center gap-1.5 rounded-full border border-line bg-surface-raised px-3.5 py-2 text-[13px] text-text-muted transition-colors hover:border-line-strong hover:text-text focus-visible:outline-2 focus-visible:outline-focus"
-                  >
-                    <span className="truncate">
-                      {label}{repeated && (website ? website.pathname : ` · ${link.value}`)}
-                    </span>
-                    <ArrowUpRight aria-hidden className="size-3.5 shrink-0" />
-                  </a>
-                );
-              })}
+            <nav aria-label="Profile links" className="mt-3 flex max-w-full flex-wrap justify-center gap-1.5">
+              {profileLinkItems(links).map(({ href, label, description }) => (
+                <a
+                  key={href}
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer nofollow ugc"
+                  title={href}
+                  aria-label={description}
+                  className="inline-flex min-h-8 min-w-0 max-w-full items-center gap-1 rounded-full border border-line bg-surface-raised px-2.5 text-xs text-text-muted transition-colors hover:border-line-strong hover:text-text focus-visible:outline-2 focus-visible:outline-focus"
+                >
+                  <span className="truncate">{label}</span>
+                  <ArrowUpRight aria-hidden className="size-3 shrink-0" />
+                </a>
+              ))}
             </nav>
           )}
         </Reveal>

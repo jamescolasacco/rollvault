@@ -18,7 +18,7 @@ import { getCroppedImg } from "@/lib/cropImage";
 import { parseProfileLinks, type ProfileLink } from "@/lib/profileLinks";
 import AccountSecurityCard from "./AccountSecurityCard";
 import PinnedRollsManager, { type PinnableRoll } from "./PinnedRollsManager";
-import ProfileLinkFields from "./ProfileLinkFields";
+import ProfileLinkFields, { type LinkMode } from "./ProfileLinkFields";
 
 const FREE_TIER_LIMIT = 1000;
 const BIO_LIMIT = 280;
@@ -48,7 +48,9 @@ export default function ProfileEditor({
   const [bio, setBio] = React.useState(user.bio ?? "");
   const [links, setLinks] = React.useState(user.links);
   const [savedLinks, setSavedLinks] = React.useState(user.links);
-  const [linkError, setLinkError] = React.useState<{ error: string; index?: number } | null>(null);
+  const [linkMode, setLinkMode] = React.useState<LinkMode>(null);
+  const [linkError, setLinkError] = React.useState("");
+  const linkInput = React.useRef<HTMLInputElement>(null);
   const [avatar, setAvatar] = React.useState(user.avatar);
   const [savingProfile, setSavingProfile] = React.useState(false);
 
@@ -73,22 +75,37 @@ export default function ProfileEditor({
   const [savedBio, setSavedBio] = React.useState(user.bio ?? "");
   const bioDirty = bio !== savedBio;
   const isAdmin = user.tier === "ADMIN";
-  const filled = links.filter((link) => link.value.trim());
-  const linksDirty = filled.length !== savedLinks.length || filled.some((link, i) =>
+  // Keep a single draft separate so cancel can restore a link and the
+  // sortable list only ever contains validated, distinct destinations.
+  const draftLinks = [...links];
+  if (linkMode && linkMode !== "reorder" && (linkMode.index < links.length || linkMode.link.value.trim())) {
+    draftLinks[linkMode.index] = linkMode.link;
+  }
+  const linksDirty = draftLinks.length !== savedLinks.length || draftLinks.some((link, i) =>
     link.platform !== savedLinks[i].platform || link.value !== savedLinks[i].value
   );
   const profileDirty = bioDirty || linksDirty;
 
+  function changeMode(mode: LinkMode) {
+    setLinkError("");
+    setLinkMode(mode);
+  }
+
+  function validateLinks() {
+    const parsed = parseProfileLinks(draftLinks, isAdmin);
+    if ("error" in parsed) {
+      setLinkError(parsed.error);
+      linkInput.current?.focus();
+      return null;
+    }
+    return parsed.links;
+  }
+
   const saveProfile = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (savingProfile || !profileDirty) return;
-    const parsed = parseProfileLinks(filled, isAdmin);
-    if ("error" in parsed) {
-      const index = parsed.index === undefined ? undefined : links.indexOf(filled[parsed.index]);
-      setLinkError({ error: parsed.error, index });
-      if (index !== undefined) event.currentTarget.querySelectorAll<HTMLInputElement>("[name=profileLink]")[index]?.focus();
-      return;
-    }
+    const parsed = validateLinks();
+    if (!parsed) return;
     setSavingProfile(true);
     try {
       const res = await fetch("/api/user", {
@@ -96,7 +113,7 @@ export default function ProfileEditor({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           bio: bioDirty ? bio : undefined,
-          links: linksDirty ? parsed.links : undefined,
+          links: linksDirty ? parsed : undefined,
         }),
       });
       const data = await res.json();
@@ -108,6 +125,7 @@ export default function ProfileEditor({
         setLinks(data.user.links);
         setSavedLinks(data.user.links);
       }
+      changeMode(null);
       setSavedBio(bio);
       toast.success("Profile saved");
       router.refresh();
@@ -275,9 +293,16 @@ export default function ProfileEditor({
               isAdmin={isAdmin}
               disabled={savingProfile}
               error={linkError}
-              onChange={(next) => {
-                setLinkError(null);
-                setLinks(next);
+              inputRef={linkInput}
+              mode={linkMode}
+              onMode={changeMode}
+              onChange={setLinks}
+              onDone={() => {
+                const next = validateLinks();
+                if (next) {
+                  setLinks(next);
+                  changeMode(null);
+                }
               }}
             />
 

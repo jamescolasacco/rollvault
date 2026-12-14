@@ -97,6 +97,23 @@ export function profileLinkHref({ platform, value }: ProfileLink) {
   return `https://${network.host}/${prefix}${value}`;
 }
 
+// The compact editor uses the same labels and order as the public profile.
+// Include the handle or path when several links would have the same name.
+export function profileLinkItems(links: ProfileLink[]) {
+  const items = links.map((link) => {
+    const href = profileLinkHref(link);
+    const site = link.platform === "website" ? new URL(href) : null;
+    const name = site ? site.hostname.replace(/^www\./, "") :
+      PROFILE_PLATFORMS.find(({ id }) => id === link.platform)!.label;
+    const detail = site ? site.pathname + site.search + site.hash : ` · ${link.value}`;
+    return { href, name, detail, description: site ? href : name + detail };
+  });
+  return items.map(({ href, name, detail, description }) => ({
+    href, description,
+    label: items.filter((item) => item.name === name).length > 1 ? name + detail : name,
+  }));
+}
+
 const WEBSITE_RESTRICTED = "Only admins can add custom websites.";
 
 function parseLink(input: unknown, isAdmin: boolean): ProfileLink | string {

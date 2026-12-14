@@ -4,7 +4,7 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   detectSocialPlatform, MAX_PROFILE_LINKS, parseProfileLinks, PROFILE_PLATFORMS,
-  profileLinkHref, readProfileLinks,
+  profileLinkHref, profileLinkItems, readProfileLinks,
 } from "../lib/profileLinks";
 import { setupDatabase } from "./database";
 
@@ -41,6 +41,18 @@ test("profile URLs, handles and saved values round trip without share parameters
     assert.deepEqual(parseProfileLinks(result.links, false), result);
     assert.deepEqual(readProfileLinks(JSON.stringify(result.links), "PRO"), result.links);
   }
+});
+
+test("compact labels distinguish accounts that share a platform or website", () => {
+  const first = { platform: "instagram", value: "studio" };
+  const site = { platform: "website", value: "https://www.studio.example/work" };
+  const single = profileLinkItems([site, first]);
+  assert.deepEqual(single.map(item => item.label), ["studio.example", "Instagram"]);
+  assert.equal(single[1].description, "Instagram · studio");
+  const repeat = profileLinkItems([first, site, { ...first, value: "film" }, { ...site, value: "https://studio.example/about" }]);
+  assert.deepEqual(repeat.map(item => item.label), [
+    "Instagram · studio", "studio.example/work", "Instagram · film", "studio.example/about",
+  ]);
 });
 
 test("invalid links, non-profile paths and duplicate destinations are rejected", () => {
@@ -92,20 +104,41 @@ test("profile saves and public links use the owner's current tier, even after a 
     assert.equal((await save({ links: [{ ...social, value: "https://other.example/name" }] })).status, 400);
     assert.match(await page(), /href="https:\/\/instagram.com\/nightwalks"/);
     await tier("ADMIN");
-    const saved = await save({ links: [social, website] });
+    const second = { platform: "instagram", value: "https://instagram.com/studio/?igsh=abc" };
+    const saved = await save({ links: [social, website, second] });
     assert.equal(saved.status, 200);
     const { user } = await saved.json();
-    assert.deepEqual(user.links, [{ ...social, value: "nightwalks" }, { ...website, value: "https://" + website.value }]);
+    const night = { ...social, value: "nightwalks" };
+    const site = { ...website, value: "https://" + website.value };
+    const studio = { ...second, value: "studio" };
+    assert.deepEqual(user.links, [night, site, studio]);
     assert.ok(!("profileLinks" in user) && !("password" in user));
     assert.equal((await save({ bio: "Hello" })).status, 200);
     const published = await page();
     assert.match(published, /href="https:\/\/portfolio.example\/work"/);
     assert.match(published, /rel="noopener noreferrer nofollow ugc"/);
+
+    // Moving the second Instagram account to the front changes only link order.
+    const reordered = await save({ links: [second, social, website] });
+    assert.equal(reordered.status, 200);
+    const expected = [studio, night, site];
+    assert.deepEqual((await reordered.json()).user.links, expected);
+    const stored = await prisma.user.findUniqueOrThrow({ where: { id }, select: { profileLinks: true, bio: true } });
+    assert.deepEqual(JSON.parse(stored.profileLinks!), expected);
+    assert.equal(stored.bio, "Hello");
+    const markup = await page();
+    const hrefs = [...markup.matchAll(/href="(https:\/\/(?:instagram\.com|portfolio\.example)\/[^"]+)"/g)];
+    assert.deepEqual(hrefs.map((match) => match[1]), expected.map(profileLinkHref));
+
     await tier("FREE");
     const downgraded = await page();
     assert.doesNotMatch(downgraded, /portfolio.example/);
     assert.match(downgraded, /instagram.com\/nightwalks/);
-    assert.equal((await save({ links: [] })).status, 200);
+    const cleared = await save({ links: [] });
+    assert.equal(cleared.status, 200);
+    const clearedUser = (await cleared.json()).user;
+    assert.deepEqual(clearedUser.links, []);
+    assert.equal(clearedUser.bio, "Hello");
     assert.doesNotMatch(await page(), /Profile links/);
     assert.match(await page(), /Hello/);
   } finally {
