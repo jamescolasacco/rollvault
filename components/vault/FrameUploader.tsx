@@ -4,22 +4,20 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertCircle, ImageOff, Lock, RotateCw, Upload, X } from "lucide-react";
-import { v4 as uuid } from "uuid";
-import { ALLOWED_IMAGE_MIME_TYPES, MAX_FILE_SIZE_BYTES, validateUploadFile } from "@/lib/uploadLimits";
-import { takeInitialUpload } from "./initialUpload";
+import { ALLOWED_IMAGE_MIME_TYPES, MAX_FILE_SIZE_BYTES } from "@/lib/uploadLimits";
+import {
+  discardBatch, takeInitialUpload, uploadInputs, UPLOAD_CONCURRENCY, type UploadInput,
+} from "./initialUpload";
 import type { EditorPhoto } from "./FrameList";
 import { cn } from "@/lib/cn";
 import { fastTransition, transition } from "@/lib/motion";
 import { toast } from "@/components/ui/Toast";
 import { Tooltip } from "@/components/ui/Tooltip";
 
-/** How many files are in flight at once. */
-const CONCURRENCY = 3;
-
 // A single FIFO for the whole editor. Dropping another batch or retrying a
 // failure while the first batch is running must not multiply concurrency.
 function createUploadPool() {
-  let free = CONCURRENCY;
+  let free = UPLOAD_CONCURRENCY;
   const waiting: Array<() => void> = [];
   return async (work: () => Promise<boolean>) => {
     if (free > 0) free -= 1;
@@ -35,26 +33,12 @@ function createUploadPool() {
   };
 }
 
-/**
- * Natural filename order, so scan_2 sorts before scan_10. Lab scans are
- * numbered, and neither a file picker nor a Finder drag promises any order.
- */
-const byFilename = new Intl.Collator(undefined, {
-  numeric: true,
-  sensitivity: "base",
-});
-
 type Status = "queued" | "uploading" | "error";
 
-interface QueueItem {
-  localId: string;
-  file: File;
+interface QueueItem extends UploadInput {
   previewUrl: string | null;
   status: Status;
   progress: number;
-  /** The roll position this file was given when it was queued. */
-  orderIndex: number;
-  error?: string;
 }
 
 /**
@@ -146,23 +130,24 @@ export function FrameUploader({
     []
   );
 
-  const uploadOne = React.useCallback(
-    (item: QueueItem) =>
-      new Promise<boolean>((resolve) => {
+  const sendOne = React.useCallback(
+    (item: QueueItem, batchId?: string) =>
+      new Promise<boolean | "expired">((resolve) => {
         const body = new FormData();
         body.append("rollId", rollId);
         // Preserve this key on retry, including when a response was lost
         // after the server had already committed the frame.
         body.append("uploadId", item.localId);
         body.append("orderIndex", String(item.orderIndex));
-        body.append("file", item.file);
+        if (batchId) body.append("batchId", batchId);
+        else body.append("file", item.file);
 
         const xhr = new XMLHttpRequest();
         xhr.open("POST", "/api/upload");
         xhr.timeout = 5 * 60 * 1000;
 
         xhr.upload.addEventListener("progress", (event) => {
-          if (!event.lengthComputable) return;
+          if (batchId || !event.lengthComputable) return;
           update(item.localId, {
             status: "uploading",
             // Held just under 100 until the server responds: the bytes being
@@ -172,6 +157,10 @@ export function FrameUploader({
         });
 
         xhr.addEventListener("load", () => {
+          if (batchId && xhr.status === 410) {
+            resolve("expired");
+            return;
+          }
           if (xhr.status >= 200 && xhr.status < 300) {
             try {
               const photo = JSON.parse(xhr.responseText)?.photo;
@@ -209,11 +198,28 @@ export function FrameUploader({
         xhr.addEventListener("timeout", () => fail("Upload timed out. Try again."));
         xhr.addEventListener("abort", () => fail("Upload interrupted."));
 
-        update(item.localId, { status: "uploading", progress: 0 });
+        update(item.localId, { status: "uploading", progress: batchId ? 97 : 0 });
         xhr.send(body);
       }),
     [rollId, onUploaded, update]
   );
+
+  const uploadOne = async (item: QueueItem) => {
+    if (item.stage) {
+      const stage = item.stage;
+      stage.report = progress => update(item.localId, { status: "uploading", progress });
+      stage.report(stage.progress);
+      const ready = await stage.done;
+      stage.report = undefined;
+      if (ready) {
+        const result = await sendOne(item, stage.batchId);
+        if (result !== "expired") return result;
+      }
+    }
+    // A missing draft (e.g. an hour-old form) or failed transfer can
+    // recover using the original File and the very same retry key.
+    return await sendOne(item) === true;
+  };
 
   const runQueue = async (items: QueueItem[]) => {
     if (!items.length) return;
@@ -236,41 +242,38 @@ export function FrameUploader({
     }
   };
 
-  const accept = (files: File[]) => {
-    if (disabled || !files.length) return;
-    files.sort((a, b) => byFilename.compare(a.name, b.name));
-
-    let position = Math.max(nextOrderIndex, reservedUntil.current);
-    const items: QueueItem[] = files.map((file) => {
-      const error = validateUploadFile(file);
-      const previewUrl = error ? null : URL.createObjectURL(file);
+  const enqueue = (inputs: UploadInput[], batchId?: string) => {
+    const items: QueueItem[] = inputs.map(input => {
+      const previewUrl = input.error ? null : URL.createObjectURL(input.file);
       if (previewUrl) previews.current.add(previewUrl);
+      reservedUntil.current = Math.max(reservedUntil.current, input.orderIndex + 1);
       return {
-        localId: uuid(),
-        file,
+        ...input,
         previewUrl,
-        status: error ? "error" : "queued",
-        error: error ?? undefined,
-        progress: 0,
-        orderIndex: error ? -1 : position++,
+        status: input.error ? "error" : "queued",
+        progress: input.stage?.progress ?? 0,
       };
     });
-    reservedUntil.current = position;
     setQueue((current) => [...current, ...items]);
-    void runQueue(items.filter((item) => item.status === "queued"));
+    void runQueue(items.filter(item => item.status === "queued")).finally(() => {
+      if (batchId) discardBatch(batchId);
+    });
   };
 
-  // A first batch uses the very same concurrency limits, validation,
-  // progress and retry keys as photos added later from the editor.
+  const accept = (files: File[]) => {
+    if (disabled || !files.length) return;
+    enqueue(uploadInputs(files, Math.max(nextOrderIndex, reservedUntil.current)));
+  };
+
   const startInitialUpload = React.useEffectEvent(() => {
-    const files = takeInitialUpload(rollId);
-    if (files.length) accept(files);
+    const batch = takeInitialUpload(rollId);
+    if (batch) enqueue(batch.items, batch.batchId);
   });
   React.useEffect(() => {
-    if (disabled || !isDigital) return;
+    if (disabled) return;
     const task = window.setTimeout(() => startInitialUpload(), 0);
     return () => window.clearTimeout(task);
-  }, [rollId, isDigital, disabled]);
+  }, [rollId, disabled]);
 
   const retry = (items: QueueItem[]) => {
     if (disabled) return;

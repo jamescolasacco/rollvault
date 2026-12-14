@@ -1,10 +1,10 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { queueInitialUpload } from "@/components/vault/initialUpload";
+import { startInitialUpload } from "@/components/vault/initialUpload";
 import { CollectionPicker } from "./CollectionPicker";
-import { createCollection, createRoll } from "@/app/actions/roll";
+import { createRollWithPhotos, createRoll } from "@/app/actions/roll";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Textarea } from "@/components/ui/Field";
 import { SwitchField } from "@/components/ui/Switch";
@@ -12,7 +12,25 @@ import { RollMetadataFields, type RollMetadata } from "@/components/vault/RollMe
 
 export function NewRollControls() {
   const router = useRouter();
-  const [files, setFiles] = useState<File[]>([]);
+  const selection = useRef<ReturnType<typeof startInitialUpload> | null>(null);
+  const [count, setCount] = useState(0);
+  const [ready, setReady] = useState(0);
+  function choose(files: File[]) {
+    selection.current?.cancel();
+    setCount(files.length);
+    setReady(0);
+    selection.current = files.length
+      ? startInitialUpload(files, () => setReady(n => n + 1))
+      : null;
+  }
+  useEffect(() => {
+    const leave = () => selection.current?.cancel();
+    window.addEventListener("pagehide", leave);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      leave();
+    };
+  }, []);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [details, setDetails] = useState<RollMetadata>({
@@ -22,10 +40,13 @@ export function NewRollControls() {
   const [listed, setListed] = useState(true);
   const digital = details.isDigital;
   const [error, action, pending] = useActionState(async (previous: string | null, data: FormData) => {
-    if (!digital || !files.length) return createRoll(previous, data);
-    const result = await createCollection(data);
+    const batch = selection.current;
+    if (!batch) return createRoll(previous, data);
+    batch.writeTo(data);
+    const result = await createRollWithPhotos(data);
     if (result.error !== undefined) return result.error;
-    queueInitialUpload(result.id, files);
+    batch.handOff(result.id, result.attached);
+    selection.current = null;
     router.replace("/vault/rolls/" + result.id);
     return null;
   }, null);
@@ -37,7 +58,7 @@ export function NewRollControls() {
         onChange={(patch) => setDetails((current) => ({ ...current, ...patch }))}
         disabled={pending}
       >
-        {digital && <CollectionPicker files={files} onChange={setFiles} disabled={pending} />}
+        <CollectionPicker count={count} ready={ready} digital={digital} onChange={choose} disabled={pending} />
         <Field label={digital ? "Title (optional)" : "Title"}>
           {(props) => (
             <Input
@@ -84,7 +105,7 @@ export function NewRollControls() {
       {error && <p role="alert" className="text-sm text-critical">{error}</p>}
       <Button type="submit" variant="primary" size="lg" loading={pending} block>
         {pending ? "Creating…" : digital
-          ? (files.length ? "Create and upload" : "Create collection")
+          ? (count ? "Create and upload" : "Create collection")
           : "Load roll"}
       </Button>
     </form>

@@ -23,6 +23,17 @@ In **Profile**, choose **Add link** below your bio. Paste a supported social pro
 
 Only accounts on the ADMIN tier can add a **Website**. The server checks the account tier on save and when displaying the profile. Social links point directly to the chosen platform without tracking parameters. Bios stay plain text.
 
+## Adding photos to a new roll
+
+Choose or drop scans or digital photos before filling in the details. Up to three
+photos upload at once. RollVault keeps the processed images in private storage
+until you create the roll. Clearing or replacing the selection cancels the old
+batch. Abandoned files expire after an hour.
+
+The editor opens with the finished photos in filename order and continues any
+remaining uploads. Keep the tab open until they finish. If private storage is
+full or the selection expires, the editor can upload from the original files.
+
 ## Digital collections
 
 Choose Digital, select photos, and use Create and upload. Titles and descriptions are optional. Add more photos later from the editor. Each photo has its own camera, lens, ISO, aperture, shutter speed, focal length, and calendar date from EXIF when present. A matching camera can supply the sensor format. Photos with missing metadata are still accepted. Film scans keep their roll-level settings.

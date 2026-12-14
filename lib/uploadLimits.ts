@@ -1,5 +1,6 @@
 /** These limits are shared by the editor and the server. Keep this module browser-safe. */
 export const MAX_FILE_SIZE_BYTES = 30 * 1024 * 1024;
+export const MAX_STAGED_PHOTOS = 1000;
 export const MAX_BULK_DELETE = 200;
 
 export const ALLOWED_IMAGE_MIME_TYPES = new Set([

@@ -1,16 +1,13 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { v5 as uuidv5 } from "uuid";
+import { claimStagedImage } from "@/lib/stagedImages";
+import { FREE_TIER_PHOTO_LIMIT, MAX_ORDER_INDEX, UPLOAD_ID, photoUploadId } from "@/lib/uploadPolicy";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { deleteImageFiles, processImage, validateUploadFile } from "@/lib/images";
 import { importCapture } from "@/lib/importCapture";
 import { imageReadError, readUploadForm } from "@/lib/uploadForm";
 import { buildUploadVerificationMessage } from "@/lib/uploadVerification";
-
-const FREE_TIER_PHOTO_LIMIT = 1000;
-const MAX_ORDER_INDEX = 2_147_483_647;
-const UPLOAD_ID = /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i;
 
 function vaultFull() {
   return NextResponse.json(
@@ -37,8 +34,10 @@ export async function POST(req: Request) {
     if (typeof rollId !== "string" || !rollId) {
       return NextResponse.json({ error: "Missing rollId" }, { status: 400 });
     }
-    if (!(file instanceof File)) {
-      return NextResponse.json({ error: "Missing file" }, { status: 400 });
+    const batchId = formData.get("batchId");
+    if (batchId !== null && (typeof batchId !== "string" || !UPLOAD_ID.test(batchId) ||
+        uploadId === null || file !== null)) {
+      return NextResponse.json({ error: "Invalid staged upload." }, { status: 400 });
     }
 
     // A retry after a lost response must not create a second frame. Scope the
@@ -48,7 +47,7 @@ export async function POST(req: Request) {
       if (typeof uploadId !== "string" || !UPLOAD_ID.test(uploadId)) {
         return NextResponse.json({ error: "Invalid upload id." }, { status: 400 });
       }
-      id = uuidv5(`rollvault:${rollId}:${uploadId.toLowerCase()}`, uuidv5.URL);
+      id = photoUploadId(rollId, uploadId);
     }
 
     let requestedIndex: number | null = null;
@@ -63,9 +62,11 @@ export async function POST(req: Request) {
       requestedIndex = parsed;
     }
 
-    const validationError = validateUploadFile(file);
-    if (validationError) {
-      return NextResponse.json({ error: validationError }, { status: 400 });
+    const source = file instanceof File ? file : batchId && uploadId ? { batchId, uploadId } : null;
+    if (!source) return NextResponse.json({ error: "Missing file" }, { status: 400 });
+    if (source instanceof File) {
+      const error = validateUploadFile(source);
+      if (error) return NextResponse.json({ error }, { status: 400 });
     }
 
     const userId = session.user.id;
@@ -92,14 +93,21 @@ export async function POST(req: Request) {
     }
 
     let processed;
-    try {
-      const buffer = Buffer.from(await file.arrayBuffer());
-      const capture = roll.isDigital ? await importCapture(buffer).catch(() => ({})) : {};
-      processed = { ...await processImage(buffer), ...capture };
-      pendingFile = processed.url;
-    } catch {
-      return imageReadError(file);
+    if (source instanceof File) {
+      try {
+        const buffer = Buffer.from(await source.arrayBuffer());
+        const capture = roll.isDigital ? await importCapture(buffer).catch(() => ({})) : {};
+        processed = { ...await processImage(buffer), ...capture };
+      } catch {
+        return imageReadError(source);
+      }
+    } else {
+      processed = await claimStagedImage(userId, source.batchId, source.uploadId, roll.isDigital);
+      if (!processed) {
+        return NextResponse.json({ error: "Temporary upload expired." }, { status: 410 });
+      }
     }
+    pendingFile = processed.url;
 
     // A batch can finish out of order. Reserve the client's requested slot
     // when free, falling back to append if another upload already claimed it.

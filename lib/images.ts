@@ -50,18 +50,20 @@ export function derivativePaths(base: string) {
  * out sideways and stayed that way.
  */
 export async function processImage(
-  buffer: Buffer
+  buffer: Buffer,
+  dir = UPLOAD_DIR
 ): Promise<ProcessedImage> {
-  const dir = UPLOAD_DIR;
   const base = randomUUID();
-  await mkdir(dir, { recursive: true });
+  // A private staging directory is reserved by its caller. Never recreate
+  // it if the selection was cancelled during processing.
+  if (dir === UPLOAD_DIR) await mkdir(dir, { recursive: true });
 
   const names = derivativePaths(base);
   try {
     return await renderDerivatives(buffer, names, dir);
   } catch (error) {
     // A failed later resize or disk write must not leave partial images behind.
-    await deleteImageFiles(`/uploads/${names.full}`);
+    await Promise.allSettled(Object.values(names).map(name => unlink(join(dir, name))));
     throw error;
   }
 }
