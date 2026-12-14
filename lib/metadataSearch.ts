@@ -143,12 +143,53 @@ export function rollKeywords(roll: SearchableRoll) {
     .filter((value): value is string => Boolean(value));
 }
 
-export function matchesRollSearch(roll: SearchableRoll, query: string) {
-  const values = [roll.title, roll.description ?? "", ...rollKeywords(roll)];
+// A term can span separators in a model or format (AE-1, ISO 400, 6×7).
+// Only join words from a word boundary, so "dsf" never matches "Around SF".
+function containsTerm(field: string, term: string) {
+  if (field.includes(term)) return true;
+  const compact = term.replaceAll(" ", "");
+  if (compact !== term && field.includes(compact)) return true;
+  if (!field.includes(" ") || compact.length < 2) return false;
+  const parts = field.split(" ");
+  return parts.some((part, i) => {
+    if (!compact.startsWith(part)) return false;
+    let candidate = part;
+    while (candidate.length < compact.length && ++i < parts.length) candidate += parts[i];
+    return candidate.startsWith(compact);
+  });
+}
+
+function searchScore(title: string, query: string, fields: string[], isDigital?: boolean) {
+  if (!query.trim()) return 1;
   const needle = words(query);
-  if (!needle) return values.some((value) => value.includes(query.trim()));
-  if (needle === "film" || needle === "analog") return !roll.isDigital;
-  if (needle === "digital") return Boolean(roll.isDigital);
-  const fields = values.map(key);
-  return needle.split(" ").every((token) => fields.some((field) => field.includes(token)));
+  if (!needle) return [title, ...fields].some((field) => field.includes(query.trim())) ? 1 : 0;
+  // A digital Fujifilm camera shouldn't satisfy the film filter.
+  if (isDigital !== undefined) {
+    if (isDigital && (needle === "film" || needle === "analog")) return 0;
+    if (!isDigital && needle === "digital") return 0;
+  }
+  const label = words(title);
+  if (label === needle) return 1;
+  if (label.startsWith(needle)) return 0.9;
+  if (label.includes(needle)) return 0.8;
+
+  // Separate words can match different fields, never scattered characters
+  // across the combined title, camera, lenses and per-photo metadata.
+  const terms = query.trim().split(/\s+/).map(words).filter(Boolean);
+  const remaining = terms.filter((term) => !containsTerm(label, term));
+  if (!remaining.length) return 0.7;
+  const normalized = fields.map(words);
+  if (!remaining.every((term) => normalized.some((field) => containsTerm(field, term)))) return 0;
+  return remaining.length < terms.length ? 0.6 : 0.5;
+}
+
+// Vault URLs distinguish duplicate titles for selection only. Commands have
+// no keywords and use their visible label as the value.
+export function vaultSearchScore(value: string, query: string, keywords: string[] = []) {
+  const [title = value, ...fields] = keywords;
+  return searchScore(title, query, fields, fields[0] === "roll" ? fields.includes("digital") : undefined);
+}
+
+export function matchesRollSearch(roll: SearchableRoll, query: string) {
+  return searchScore(roll.title, query, [roll.description ?? "", ...rollKeywords(roll)], Boolean(roll.isDigital)) > 0;
 }

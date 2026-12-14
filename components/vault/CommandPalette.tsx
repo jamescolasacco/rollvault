@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useDialogFocus } from "@/components/ui/useDialogFocus";
 import { useRouter } from "next/navigation";
-import { Command, defaultFilter } from "cmdk";
+import { Command } from "cmdk";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 import { AnimatePresence, motion } from "framer-motion";
@@ -15,6 +15,7 @@ import {
   Plus,
   User,
 } from "lucide-react";
+import { vaultSearchScore } from "@/lib/metadataSearch";
 import { fastTransition, softSpring } from "@/lib/motion";
 
 export interface PaletteItem {
@@ -87,11 +88,7 @@ export function CommandPalette({
                 <Command
                   loop
                   label="Search your vault"
-                  filter={(value, search, keywords) =>
-                    keywords?.length
-                      ? defaultFilter(keywords[0], search, keywords.slice(1))
-                      : defaultFilter(value, search)
-                  }
+                  filter={vaultSearchScore}
                   className="[&_[cmdk-group-heading]]:label-mono [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-2"
                 >
                   <Command.Input

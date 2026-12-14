@@ -5,7 +5,7 @@ import { filmCameras } from "../lib/filmCameras";
 import archive from "../lib/filmCameraArchive.json";
 import { filmFormats, frameSizes } from "../lib/filmFormats";
 import { filmStocks } from "../lib/filmStocks";
-import { buildSuggestions, matchesRollSearch, recentMetadata } from "../lib/metadataSearch";
+import { buildSuggestions, matchesRollSearch, recentMetadata, rollKeywords, vaultSearchScore } from "../lib/metadataSearch";
 import { parseNewRoll, parseRollDetails } from "../lib/rollDetails";
 import { setupDatabase } from "./database";
 
@@ -96,6 +96,41 @@ test("roll searches match multiple fields, punctuation and non-Latin names", () 
   assert.ok(matchesRollSearch(roll, "120 6x7"));
   assert.ok(!matchesRollSearch(roll, "120 6x6"));
   assert.ok(!matchesRollSearch(roll, "nikon 400"));
+});
+
+test("vault search can't assemble a query from scattered letters in photo metadata", () => {
+  const camera = "Canon EOS M50 Mark II";
+  const photoKeywords = ["Canon EOS M50m2", camera, "Canon EF-M 15-45mm f/3.5-6.3 IS STM",
+    "APS-C", "2024-07-06", "ISO 100", "Canon EF 50mm f/1.8 STM", "ISO 200", "ISO 400"];
+  for (const title of ["Around SF", "Streets of Lisbon", "Amsterdam Street"]) {
+    const roll = { title, isDigital: true, sensorFormat: "APS-C", camera, photoKeywords };
+    const keywords = [title, "roll", camera, ...rollKeywords(roll)];
+    for (const query of ["kreastsofsts", "cmmf", "m50 nikon", "dsf", "canoniso", "privateid"]) {
+      assert.equal(vaultSearchScore("/vault/rolls/privateid", query, keywords), 0, query);
+      assert.equal(matchesRollSearch(roll, query), false, query);
+    }
+    for (const query of ["CANON m50", "aps-c iso400", "m50m2", "EFM 15-45", "2024-07-06", "digital"]) {
+      assert.ok(vaultSearchScore("/vault/rolls/id", query, keywords) > 0, query);
+      assert.ok(matchesRollSearch(roll, query), query);
+    }
+  }
+});
+
+test("vault palette prioritizes titles and searches only visible command labels and item fields", () => {
+  const score = (title: string, query: string) =>
+    vaultSearchScore("/vault/rolls/id", query, [title, "roll", "Fujifilm X-T5", "digital", "ISO 400"]);
+  assert.ok(score("Fuji", "fuji") > score("Fuji sunrise", "fuji"));
+  assert.ok(score("Mt Fuji", "fuji") > score("Kyoto", "fuji"));
+  assert.ok(score("Kyoto", "kyoto iso400") > 0);
+  assert.equal(score("Kyoto", "film"), 0);
+  assert.equal(score("Kyoto", "   "), 1);
+  assert.equal(score("Kyoto", "???"), 0);
+  assert.equal(vaultSearchScore("New roll", "nrl", []), 0);
+  assert.ok(vaultSearchScore("New roll", "new ro") > 0);
+  const archive = ["Café 京都", "archive", "Archive"];
+  assert.ok(vaultSearchScore("/vault/archives/id", "cafe 京都", archive) > 0);
+  assert.equal(vaultSearchScore("/vault/archives/id", "cfe", archive), 0);
+  assert.equal(vaultSearchScore("/vault/archives/id", "vault", archive), 0);
 });
 
 test("new rolls allow title only, reject invalid metadata and ignore forged ownership", () => {
