@@ -26,11 +26,12 @@ const modes = [
 ];
 
 export function RollMetadataFields({
-  value, onChange, disabled, children,
+  value, onChange, disabled, children, suggestedExportDate,
 }: {
   value: RollMetadata;
   onChange: (patch: Partial<RollMetadata>) => void;
   disabled?: boolean;
+  suggestedExportDate?: string | null;
   children?: ReactNode;
 }) {
   const { isDigital } = value;
@@ -54,10 +55,12 @@ export function RollMetadataFields({
   }
 
   const rollDate = (
-    <Field label={isDigital ? "Export date" : "Date developed"}>
+    <Field label={isDigital ? "Export date" : "Date developed"}
+      hint={isDigital && suggestedExportDate !== undefined
+        ? "Uses the earliest capture date from your first upload. Shown on the roll." : undefined}>
       {(props) => (
         <Input {...props} name="dateDeveloped" type="date" min="0001-01-01" max="9999-12-31"
-          className="min-w-0" value={value.dateDeveloped ?? ""}
+          className="min-w-0" value={value.dateDeveloped ?? (isDigital ? suggestedExportDate : null) ?? ""}
           onChange={(event) => onChange({ dateDeveloped: event.target.value || null })}
         />
       )}

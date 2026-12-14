@@ -38,6 +38,10 @@ full or the selection expires, the editor can upload from the original files.
 
 Choose Digital, select photos, and use Create and upload. Titles and descriptions are optional. Add more photos later from the editor. Each photo has its own camera, lens, ISO, aperture, shutter speed, focal length, and calendar date from EXIF when present. A matching camera can supply the sensor format. Photos with missing metadata are still accepted. Film scans keep their roll-level settings.
 
+The export date defaults to the earliest capture day in the first batch, even if
+that photo finishes uploading last. Photos without a capture date are skipped.
+You can change or clear the date. Later batches and photo edits leave it alone.
+
 Use Edit details on a photo or select up to 200 photos and choose Edit details. Mixed values stay separate unless you set or clear that field. Edits affect RollVault records only.
 
 Shared settings appear below the photo when you open it full screen. Use the info button or press `i` to hide or show them as you browse. Reopening the viewer shows them again. Turn off Show photo details in gallery to keep them in the vault only. This setting is independent of profile listing.

@@ -4,10 +4,11 @@ import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { parseNewRoll } from "@/lib/rollDetails";
+import { earliestCapture, type CapturePatch } from "@/lib/photoCapture";
 import { deleteImageFiles, type ProcessedImage } from "@/lib/images";
 import { claimStagedImage } from "@/lib/stagedImages";
 import { MAX_STAGED_PHOTOS } from "@/lib/uploadLimits";
-import { FREE_TIER_PHOTO_LIMIT, MAX_ORDER_INDEX, photoUploadId, UPLOAD_ID } from "@/lib/uploadPolicy";
+import { AWAITING_FIRST_BATCH, FREE_TIER_PHOTO_LIMIT, MAX_ORDER_INDEX, photoUploadId, UPLOAD_ID } from "@/lib/uploadPolicy";
 import { buildUploadVerificationMessage } from "@/lib/uploadVerification";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -46,7 +47,8 @@ async function insertRoll(formData: FormData, batch?: Batch) {
         .map(b => (b % 36).toString(36))
         .join("");
 
-    const claimed: (Slot & { image: ProcessedImage })[] = [];
+    const automatic = parsed.data.isDigital && !parsed.data.dateDeveloped && !formData.has("manualExportDate");
+    const claimed: (Slot & { image: ProcessedImage & CapturePatch })[] = [];
     let saved = 0;
     try {
         if (batch) {
@@ -88,8 +90,16 @@ async function insertRoll(formData: FormData, batch?: Batch) {
             const photos = claimed.slice(0, take).map(({ uploadId, orderIndex, image }) => ({
                 ...image, id: photoUploadId(id, uploadId), orderIndex,
             }));
+            // Derive the saved day from attached photos only. An expired or
+            // over-quota preview must never set a collection's export date.
+            const firstDay = automatic ? earliestCapture(photos) : null;
             await tx.roll.create({
-                data: { ...parsed.data, id, slug, userId, photos: take ? { createMany: { data: photos } } : undefined },
+                data: {
+                    ...parsed.data, id, slug, userId,
+                    dateDeveloped: firstDay ? new Date(firstDay) : parsed.data.dateDeveloped,
+                    autoExportBatchId: automatic ? batch?.batchId ?? AWAITING_FIRST_BATCH : null,
+                    photos: take ? { createMany: { data: photos } } : undefined,
+                },
                 select: { id: true },
             });
             return take;

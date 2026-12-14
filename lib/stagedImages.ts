@@ -35,7 +35,7 @@ const entries = async (dir: string) => await readdir(dir, { withFileTypes: true 
 export async function stageImage(
   userId: string, batchId: string, uploadId: string, buffer: Buffer,
   signal: AbortSignal, maxPending = MAX_STAGED_PHOTOS,
-): Promise<void> {
+): Promise<string | null> {
   const owner = ownerDir(userId);
   const batch = key(batchId);
   const dir = join(owner, batch + "." + key(uploadId));
@@ -44,8 +44,10 @@ export async function stageImage(
   try {
     await mkdir(dir, { mode: 0o700 });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST" &&
-        await stat(join(dir, "ready.json")).catch(missing)) return;
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+      const ready = await readFile(join(dir, "ready.json"), "utf8").catch(missing);
+      if (ready) return JSON.parse(ready).capture.dateTaken ?? null;
+    }
     throw error;
   }
 
@@ -57,12 +59,13 @@ export async function stageImage(
       throw new StageFullError("Too many pending photos.");
     }
     const { importCapture } = await import("./importCapture");
-    const capture = await importCapture(buffer).catch(() => ({}));
+    const capture: CapturePatch = await importCapture(buffer).catch(() => ({}));
     signal.throwIfAborted();
     const image = await processImage(buffer, dir);
     await writeFile(join(dir, "metadata"), JSON.stringify({ image, capture }));
     signal.throwIfAborted();
     await rename(join(dir, "metadata"), join(dir, "ready.json"));
+    return capture.dateTaken ?? null;
   } catch (error) {
     await remove(dir);
     throw error;

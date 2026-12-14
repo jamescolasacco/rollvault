@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { claimStagedImage } from "@/lib/stagedImages";
-import { FREE_TIER_PHOTO_LIMIT, MAX_ORDER_INDEX, UPLOAD_ID, photoUploadId } from "@/lib/uploadPolicy";
+import { AWAITING_FIRST_BATCH, FREE_TIER_PHOTO_LIMIT, MAX_ORDER_INDEX, UPLOAD_ID, photoUploadId } from "@/lib/uploadPolicy";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { deleteImageFiles, processImage, validateUploadFile } from "@/lib/images";
@@ -36,8 +36,8 @@ export async function POST(req: Request) {
     }
     const batchId = formData.get("batchId");
     if (batchId !== null && (typeof batchId !== "string" || !UPLOAD_ID.test(batchId) ||
-        uploadId === null || file !== null)) {
-      return NextResponse.json({ error: "Invalid staged upload." }, { status: 400 });
+        uploadId === null || (file !== null && !(file instanceof File)))) {
+      return NextResponse.json({ error: "Invalid upload batch." }, { status: 400 });
     }
 
     // A retry after a lost response must not create a second frame. Scope the
@@ -132,14 +132,29 @@ export async function POST(req: Request) {
           return { error: NextResponse.json({ error: "Reorder this roll before adding more frames." }, { status: 409 }) };
         }
       }
-      const changed = await tx.roll.updateMany({
+      // Read the current date inside the write transaction. Other photos can
+      // finish out of order, or the owner may have set or cleared it meanwhile.
+      const current = await tx.roll.findUnique({
         where: { id: rollId, userId, isDigital: roll.isDigital },
-        data: { updatedAt: new Date() },
+        select: { dateDeveloped: true, autoExportBatchId: true },
       });
-      if (!changed.count) {
+      if (!current) {
         return { error: NextResponse.json({ error: "The roll changed during upload. Refresh and try again." }, { status: 409 }) };
       }
       const photo = await tx.photo.create({ data: { id, rollId, ...processed, orderIndex } });
+      const selection = batchId ?? uploadId ?? photo.id;
+      const initial = roll.isDigital && (current.autoExportBatchId === AWAITING_FIRST_BATCH ||
+        current.autoExportBatchId === selection);
+      const day = initial && photo.dateTaken ? new Date(photo.dateTaken) : null;
+      await tx.roll.update({
+        where: { id: rollId },
+        data: {
+          updatedAt: new Date(),
+          ...(initial && { autoExportBatchId: selection }),
+          ...(day && (!current.dateDeveloped || day < current.dateDeveloped) && { dateDeveloped: day }),
+        },
+        select: { id: true },
+      });
       return { photo };
     });
 

@@ -38,8 +38,8 @@ export async function POST(req: Request) {
   const error = validateUploadFile(file);
   if (error) return NextResponse.json({ error }, { status: 400 });
   try {
-    await stageImage(userId, batchId, uploadId, Buffer.from(await file.arrayBuffer()), req.signal, remaining);
-    return NextResponse.json({ staged: true });
+    const dateTaken = await stageImage(userId, batchId, uploadId, Buffer.from(await file.arrayBuffer()), req.signal, remaining);
+    return NextResponse.json({ staged: true, dateTaken });
   } catch (error) {
     if (error instanceof StageFullError) {
       return NextResponse.json({ error: "Temporary storage is full." }, { status: 409 });

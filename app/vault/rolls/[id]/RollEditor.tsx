@@ -45,6 +45,13 @@ export function RollEditor({
 }) {
   const router = useRouter();
   const [roll, setRoll] = React.useState(initialRoll);
+  // FrameUploader refreshes the page data after a digital batch. Pick up
+  // its saved export date without resetting other local edits or the queue.
+  const [serverDate, setServerDate] = React.useState(initialRoll.dateDeveloped);
+  if (serverDate !== initialRoll.dateDeveloped) {
+    setServerDate(initialRoll.dateDeveloped);
+    setRoll(current => ({ ...current, dateDeveloped: initialRoll.dateDeveloped }));
+  }
   const [photos, setPhotos] = React.useState(initialPhotos);
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [pinned, setPinned] = React.useState(initialPinned);

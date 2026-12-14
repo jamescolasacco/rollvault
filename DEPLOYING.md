@@ -10,6 +10,14 @@ Allow a 32 MiB request body at the reverse proxy for photo and cover uploads.
 Each request carries one image of up to 30 MiB plus multipart form data.
 The app limits form overhead to 64 KiB and avatars to 10 MiB.
 
+## Automatic export date upgrade
+
+If `PRAGMA table_info("Roll")` shows no `autoExportBatchId` column, back up the
+database and uploads, stop RollVault and apply [auto-export-date.sql](prisma/auto-export-date.sql)
+once with `npx --no-install prisma db execute --schema prisma/schema.prisma --file prisma/auto-export-date.sql`.
+The nullable column leaves every existing roll unchanged and is safe for older builds.
+Check integrity, foreign keys and row counts, then start the new build with its regenerated client.
+
 ## Profile roll order upgrade
 
 Regenerate the Prisma client before building. Check `PRAGMA table_info("User")`

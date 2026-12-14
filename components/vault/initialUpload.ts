@@ -6,11 +6,12 @@ const byFilename = new Intl.Collator(undefined, { numeric: true, sensitivity: "b
 
 export type UploadInput = {
   file: File;
+  batchId: string;
   localId: string;
   orderIndex: number;
   error?: string;
   stage?: {
-    batchId: string;
+    dateTaken?: string | null;
     done: Promise<boolean>;
     progress: number;
     ready: boolean;
@@ -20,10 +21,10 @@ export type UploadInput = {
 
 // Reserve positions before starting any work. The editor keeps the gaps for
 // slower files even when later ones are already visible on the new roll.
-export function uploadInputs(files: File[], start = 0): UploadInput[] {
+export function uploadInputs(files: File[], start = 0, batchId = uuid()): UploadInput[] {
   return [...files].sort((a, b) => byFilename.compare(a.name, b.name)).map(file => {
     const error = validateUploadFile(file) ?? undefined;
-    return { file, localId: uuid(), orderIndex: error ? -1 : start++, error };
+    return { file, batchId, localId: uuid(), orderIndex: error ? -1 : start++, error };
   });
 }
 
@@ -33,10 +34,10 @@ export function discardBatch(batchId: string) {
     .catch(() => {});
 }
 
-function send(item: UploadInput, batchId: string, signal: AbortSignal) {
+function send(item: UploadInput, signal: AbortSignal) {
   return new Promise<boolean>((resolve) => {
     const body = new FormData();
-    body.set("batchId", batchId);
+    body.set("batchId", item.batchId);
     body.set("uploadId", item.localId);
     body.set("file", item.file);
     const xhr = new XMLHttpRequest();
@@ -52,7 +53,9 @@ function send(item: UploadInput, batchId: string, signal: AbortSignal) {
     };
     xhr.onloadend = () => {
       signal.removeEventListener("abort", abort);
-      resolve(xhr.status === 200 && xhr.response?.staged === true);
+      const ready = xhr.status === 200 && xhr.response?.staged === true;
+      if (ready && item.stage) item.stage.dateTaken = xhr.response.dateTaken ?? null;
+      resolve(ready);
     };
     xhr.send(body);
   }).catch(() => false);
@@ -61,9 +64,9 @@ function send(item: UploadInput, batchId: string, signal: AbortSignal) {
 type Handoff = { batchId: string; items: UploadInput[] };
 const pending = new Map<string, Handoff & { timer: number }>();
 
-export function startInitialUpload(files: File[], onReady: () => void) {
+export function startInitialUpload(files: File[], onReady: (dateTaken: string | null) => void) {
   const batchId = uuid();
-  const items = uploadInputs(files);
+  const items = uploadInputs(files, 0, batchId);
   const controller = new AbortController();
   let handedOff = false;
   let cursor = 0;
@@ -72,8 +75,8 @@ export function startInitialUpload(files: File[], onReady: () => void) {
     while (!controller.signal.aborted && !handedOff && cursor < items.length && cursor < MAX_STAGED_PHOTOS) {
       const item = items[cursor++];
       if (item.error) continue;
-      const done = send(item, batchId, controller.signal);
-      item.stage = { batchId, done, ready: false, progress: 0 };
+      const done = send(item, controller.signal);
+      item.stage = { done, ready: false, progress: 0 };
       item.stage.ready = await done;
       if (controller.signal.aborted || handedOff) return;
       // Let the normal editor queue handle an unavailable staging endpoint,
@@ -82,7 +85,7 @@ export function startInitialUpload(files: File[], onReady: () => void) {
         item.stage = undefined;
         return;
       }
-      onReady();
+      onReady(item.stage.dateTaken ?? null);
     }
   }
   for (let i = 0; i < UPLOAD_CONCURRENCY; i++) void worker();

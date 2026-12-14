@@ -86,6 +86,15 @@ export function parseCapturePatch(input: unknown): { data: CapturePatch } | { er
   return Object.keys(data).length ? { data } : { error: "No changes to save." };
 }
 
+// Validated camera-local YYYY-MM-DD days sort chronologically as strings.
+export function earlierDay(current: string | null, candidate?: string | null) {
+  return candidate && (!current || candidate < current) ? candidate : current;
+}
+
+export function earliestCapture(photos: CapturePatch[]) {
+  return photos.reduce<string | null>((first, p) => earlierDay(first, p.dateTaken), null);
+}
+
 // A mixed collection must never claim every frame was shot on the first
 // camera. Only show shared equipment when it applies to the entire set.
 export function collectionDetails(photos: CapturePatch[]) {
@@ -93,7 +102,6 @@ export function collectionDetails(photos: CapturePatch[]) {
     const value = photos[0]?.[field];
     return value && photos.every((p) => p[field] === value) ? value : null;
   }
-  const dateTaken = photos.reduce<string | null>((first, p) =>
-    p.dateTaken && (!first || p.dateTaken < first) ? p.dateTaken : first, null);
+  const dateTaken = earliestCapture(photos);
   return { isDigital: true, camera: common("camera"), lens: common("lens"), sensorFormat: common("sensorFormat"), dateTaken };
 }

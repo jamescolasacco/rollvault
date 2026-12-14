@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { setImmediate } from "node:timers/promises";
-import { startInitialUpload, takeInitialUpload, type UploadInput } from "../components/vault/initialUpload";
+import { earlierDay } from "../lib/photoCapture";
+import { startInitialUpload, takeInitialUpload, uploadInputs, type UploadInput } from "../components/vault/initialUpload";
 
 const photos = () => [10, 11, 2, 1, 3, 4].map(n =>
   new File(["scan"], `scan_${n}.jpg`, { type: "image/jpeg" }));
@@ -13,7 +14,7 @@ function browser(t: TestContext) {
   class Upload {
     body!: FormData;
     status = 0;
-    response = { staged: true };
+    response: { staged: boolean; dateTaken?: string | null } = { staged: true };
     upload: { onprogress: (event: object) => void } = { onprogress() {} };
     onloadend!: () => void;
     aborted = false;
@@ -39,6 +40,25 @@ function browser(t: TestContext) {
   });
   return { requests, discarded, expire: () => timers.forEach(fn => fn()) };
 }
+
+test("date previews follow capture day and keep the original batch across a handoff", async t => {
+  const { requests } = browser(t);
+  const previews: (string | null)[] = [];
+  const selection = startInitialUpload(photos(), day => previews.push(earlierDay(previews.at(-1) ?? null, day)));
+  for (const [i, day] of [[2, null], [1, "2025-01-01"], [0, "2024-02-29"], [3, "2026-01-02"]] as const) {
+    requests[i].response.dateTaken = day;
+    await requests[i].finish();
+  }
+  assert.deepEqual(previews, [null, "2025-01-01", "2024-02-29", "2024-02-29"]);
+  selection.handOff("collection", []);
+  const batch = takeInitialUpload("collection");
+  assert.ok(batch && batch.items.every(item => item.batchId === batch.batchId));
+  const extra = uploadInputs(photos());
+  assert.notEqual(extra[0].batchId, batch.batchId);
+  assert.ok(extra.every(item => item.batchId === extra[0].batchId));
+  for (const request of requests.slice(4)) await request.finish();
+  assert.equal(previews.length, 4);
+});
 
 test("early creation hands off existing requests once, keeping filename slots and late completions", async t => {
   const { requests, discarded, expire } = browser(t);

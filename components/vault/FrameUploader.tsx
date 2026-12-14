@@ -131,7 +131,7 @@ export function FrameUploader({
   );
 
   const sendOne = React.useCallback(
-    (item: QueueItem, batchId?: string) =>
+    (item: QueueItem, staged = false) =>
       new Promise<boolean | "expired">((resolve) => {
         const body = new FormData();
         body.append("rollId", rollId);
@@ -139,15 +139,16 @@ export function FrameUploader({
         // after the server had already committed the frame.
         body.append("uploadId", item.localId);
         body.append("orderIndex", String(item.orderIndex));
-        if (batchId) body.append("batchId", batchId);
-        else body.append("file", item.file);
+        // Direct uploads and retries keep the same selection as staged claims.
+        body.append("batchId", item.batchId);
+        if (!staged) body.append("file", item.file);
 
         const xhr = new XMLHttpRequest();
         xhr.open("POST", "/api/upload");
         xhr.timeout = 5 * 60 * 1000;
 
         xhr.upload.addEventListener("progress", (event) => {
-          if (batchId || !event.lengthComputable) return;
+          if (staged || !event.lengthComputable) return;
           update(item.localId, {
             status: "uploading",
             // Held just under 100 until the server responds: the bytes being
@@ -157,7 +158,7 @@ export function FrameUploader({
         });
 
         xhr.addEventListener("load", () => {
-          if (batchId && xhr.status === 410) {
+          if (staged && xhr.status === 410) {
             resolve("expired");
             return;
           }
@@ -198,7 +199,7 @@ export function FrameUploader({
         xhr.addEventListener("timeout", () => fail("Upload timed out. Try again."));
         xhr.addEventListener("abort", () => fail("Upload interrupted."));
 
-        update(item.localId, { status: "uploading", progress: batchId ? 97 : 0 });
+        update(item.localId, { status: "uploading", progress: staged ? 97 : 0 });
         xhr.send(body);
       }),
     [rollId, onUploaded, update]
@@ -212,7 +213,7 @@ export function FrameUploader({
       const ready = await stage.done;
       stage.report = undefined;
       if (ready) {
-        const result = await sendOne(item, stage.batchId);
+        const result = await sendOne(item, true);
         if (result !== "expired") return result;
       }
     }

@@ -44,8 +44,10 @@ model Roll {
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   photos        Photo[]
   archives      Archive[]
-  /// User-entered development date for film or export date for digital (UTC calendar day).
+  /// Development date for film or export date for digital (UTC calendar day).
   dateDeveloped DateTime?
+  /// Only this initial selection may lower an automatic export date. Null disables autofill.
+  autoExportBatchId String?
 
   // Existing rolls stay on film. Digital capture dates and sensors are
   // independent of development dates and physical film dimensions.

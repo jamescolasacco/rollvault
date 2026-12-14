@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { earlierDay } from "@/lib/photoCapture";
 import { startInitialUpload } from "@/components/vault/initialUpload";
 import { CollectionPicker } from "./CollectionPicker";
 import { createRollWithPhotos, createRoll } from "@/app/actions/roll";
@@ -15,12 +16,18 @@ export function NewRollControls() {
   const selection = useRef<ReturnType<typeof startInitialUpload> | null>(null);
   const [count, setCount] = useState(0);
   const [ready, setReady] = useState(0);
+  const [firstDay, setFirstDay] = useState<string | null>(null);
+  const [exportEdited, setExportEdited] = useState(false);
   function choose(files: File[]) {
     selection.current?.cancel();
     setCount(files.length);
     setReady(0);
+    setFirstDay(null);
     selection.current = files.length
-      ? startInitialUpload(files, () => setReady(n => n + 1))
+      ? startInitialUpload(files, (day) => {
+          setReady(n => n + 1);
+          setFirstDay(current => earlierDay(current, day));
+        })
       : null;
   }
   useEffect(() => {
@@ -40,6 +47,12 @@ export function NewRollControls() {
   const [listed, setListed] = useState(true);
   const digital = details.isDigital;
   const [error, action, pending] = useActionState(async (previous: string | null, data: FormData) => {
+    // The preview can still be changing. Let the server use saved photos,
+    // while treating an intentional clear as a manual choice too.
+    if (digital) {
+      if (exportEdited) data.set("manualExportDate", "1");
+      else data.delete("dateDeveloped");
+    }
     const batch = selection.current;
     if (!batch) return createRoll(previous, data);
     batch.writeTo(data);
@@ -55,7 +68,13 @@ export function NewRollControls() {
     <form action={action} className="space-y-5 rounded-xl border border-line bg-surface-raised p-4 sm:p-6">
       <RollMetadataFields
         value={details}
-        onChange={(patch) => setDetails((current) => ({ ...current, ...patch }))}
+        suggestedExportDate={digital && !exportEdited && count > 0 ? firstDay : undefined}
+        onChange={(patch) => {
+          if (digital && patch.isDigital === undefined && patch.dateDeveloped !== undefined) {
+            setExportEdited(true);
+          }
+          setDetails((current) => ({ ...current, ...patch }));
+        }}
         disabled={pending}
       >
         <CollectionPicker count={count} ready={ready} digital={digital} onChange={choose} disabled={pending} />

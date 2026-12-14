@@ -85,6 +85,8 @@ export async function PATCH(
         where: { id },
         data: {
           ...data,
+          // An explicit date, clear, or medium change ends first-batch autofill.
+          ...(data.dateDeveloped !== undefined && { autoExportBatchId: null }),
           ...(archiveIds && { archives: { set: archiveIds.map((id) => ({ id })) } }),
         },
         include: { archives: { select: { id: true, title: true, showOnProfile: true } } },

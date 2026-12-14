@@ -53,7 +53,11 @@ export function RollSettingsDialog({
   const coverInputRef = React.useRef<HTMLInputElement>(null);
   const formId = React.useId();
 
-  const [draft, setDraft] = React.useState<RollSettings>(roll);
+  const [fields, setDraft] = React.useState<RollSettings>(roll);
+  // Keep an open dialog in sync as the first uploads finish. Saving a title
+  // or an archive change must not freeze an incomplete export date.
+  const [dateEdited, setDateEdited] = React.useState(false);
+  const draft = dateEdited ? fields : { ...fields, dateDeveloped: roll.dateDeveloped };
   const [saving, setSaving] = React.useState(false);
   const [coverBusy, setCoverBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -104,7 +108,7 @@ export function RollSettingsDialog({
           showPhotoDetails: draft.showPhotoDetails,
           previousShowPhotoDetails: roll.showPhotoDetails,
           showOnProfile: draft.showOnProfile,
-          dateDeveloped: draft.dateDeveloped || null,
+          ...(dateEdited && { dateDeveloped: draft.dateDeveloped || null }),
           ...(!draft.isDigital && {
             filmStock: draft.filmStock,
             filmFormat: draft.filmFormat,
@@ -388,7 +392,10 @@ export function RollSettingsDialog({
             <RollMetadataFields
               value={draft}
               disabled={uploading}
-              onChange={(patch) => setDraft((current) => ({ ...current, ...patch }))}
+              onChange={(patch) => {
+                if (patch.dateDeveloped !== undefined) setDateEdited(true);
+                setDraft((current) => ({ ...current, ...patch }));
+              }}
             />
 
             {uploading && <p role="status" className="text-xs text-text-muted">
