@@ -29,6 +29,23 @@ test("roll edits preserve explicit unlisting and reject invalid dates, ISO and a
   }
 });
 
+test("photos up to 30 MB fit in a multipart upload and one byte over is rejected", async () => {
+  const photo = new File([new Uint8Array(30 * 1024 * 1024)], "scan.jpg", { type: "image/jpeg" });
+  assert.equal(validateUploadFile(photo), null);
+
+  const form = new FormData();
+  form.append("rollId", randomUUID());
+  form.append("file", photo);
+  const parsed = await readUploadForm(request(form));
+  assert.ok(parsed instanceof FormData);
+  const file = parsed.get("file");
+  assert.ok(file instanceof File);
+  assert.equal(file.size, photo.size);
+
+  const oversized = new File([photo, "x"], photo.name, { type: photo.type });
+  assert.equal(validateUploadFile(oversized), "File must be 30MB or less.");
+});
+
 test("malformed, empty and oversized uploads are rejected, including without Content-Length", async () => {
   assert.ok(validateUploadFile(new File([], "empty.jpg", { type: "image/jpeg" })));
   const malformed = await readUploadForm(request({}));

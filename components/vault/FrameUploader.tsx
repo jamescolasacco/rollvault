@@ -60,11 +60,8 @@ interface QueueItem {
 /**
  * Frame uploader.
  *
- * The previous flow posted every file in one request behind a single
- * indeterminate spinner: up to fifty files at 20MB each with no progress, and
- * one unreadable file failed all fifty. Each file is now its own request, so
- * progress is real (XHR reports upload events; fetch cannot) and a failure is
- * isolated and retryable.
+ * Each file gets its own request so XHR can report per-file progress and
+ * users can retry individual failures without resending the whole batch.
  *
  * Files go up several at a time, so they finish in whatever order their size
  * and the network decide. Each one is therefore given its roll position when
