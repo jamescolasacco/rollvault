@@ -16,6 +16,7 @@ test("account and gallery headers keep one home link before the controls, includ
   const [logo] = renderToStaticMarkup(createElement(SiteHeader)).match(home) ?? [];
   assert.ok(logo);
   assert.match(logo, /href="\/"/);
+  assert.match(logo, /src="\/logo\.svg"/);
   assert.match(logo, /width="116" height="24"/);
   for (const header of [
     viewer,
