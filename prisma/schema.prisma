@@ -17,6 +17,7 @@ model User {
   totpSecret          String?
   totpPendingSecret   String?
   bio                 String?
+  profileLinks        String?
   avatar              String?
   tier                String               @default("FREE")
   failedSignInAttempts Int                @default(0)

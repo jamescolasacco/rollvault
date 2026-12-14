@@ -15,8 +15,10 @@ import { Badge } from "@/components/ui/primitives";
 import { Reveal } from "@/components/ui/Reveal";
 import { toast } from "@/components/ui/Toast";
 import { getCroppedImg } from "@/lib/cropImage";
+import { parseProfileLinks, type ProfileLink } from "@/lib/profileLinks";
 import AccountSecurityCard from "./AccountSecurityCard";
 import PinnedRollsManager, { type PinnableRoll } from "./PinnedRollsManager";
+import ProfileLinkFields from "./ProfileLinkFields";
 
 const FREE_TIER_LIMIT = 1000;
 const BIO_LIMIT = 280;
@@ -31,6 +33,7 @@ export default function ProfileEditor({
     emailVerified: boolean;
     totpEnabled: boolean;
     bio: string | null;
+    links: ProfileLink[];
     avatar: string | null;
     tier: string;
     photoCount: number;
@@ -43,8 +46,11 @@ export default function ProfileEditor({
   const previewRef = React.useRef<React.RefObject<HTMLImageElement> | null>(null);
 
   const [bio, setBio] = React.useState(user.bio ?? "");
+  const [links, setLinks] = React.useState(user.links);
+  const [savedLinks, setSavedLinks] = React.useState(user.links);
+  const [linkError, setLinkError] = React.useState<{ error: string; index?: number } | null>(null);
   const [avatar, setAvatar] = React.useState(user.avatar);
-  const [savingBio, setSavingBio] = React.useState(false);
+  const [savingProfile, setSavingProfile] = React.useState(false);
 
   const [imageSrc, setImageSrc] = React.useState<string | null>(null);
   const [crop, setCrop] = React.useState({ x: 0, y: 0 });
@@ -66,20 +72,41 @@ export default function ProfileEditor({
   const remaining = FREE_TIER_LIMIT - user.photoCount;
   const [savedBio, setSavedBio] = React.useState(user.bio ?? "");
   const bioDirty = bio !== savedBio;
+  const isAdmin = user.tier === "ADMIN";
+  const filled = links.filter((link) => link.value.trim());
+  const linksDirty = filled.length !== savedLinks.length || filled.some((link, i) =>
+    link.platform !== savedLinks[i].platform || link.value !== savedLinks[i].value
+  );
+  const profileDirty = bioDirty || linksDirty;
 
-  const saveBio = async (event: React.FormEvent) => {
+  const saveProfile = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setSavingBio(true);
+    if (savingProfile || !profileDirty) return;
+    const parsed = parseProfileLinks(filled, isAdmin);
+    if ("error" in parsed) {
+      const index = parsed.index === undefined ? undefined : links.indexOf(filled[parsed.index]);
+      setLinkError({ error: parsed.error, index });
+      if (index !== undefined) event.currentTarget.querySelectorAll<HTMLInputElement>("[name=profileLink]")[index]?.focus();
+      return;
+    }
+    setSavingProfile(true);
     try {
       const res = await fetch("/api/user", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bio }),
+        body: JSON.stringify({
+          bio: bioDirty ? bio : undefined,
+          links: linksDirty ? parsed.links : undefined,
+        }),
       });
+      const data = await res.json();
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
         toast.error(data.error || "Couldn't save your profile");
         return;
+      }
+      if (linksDirty) {
+        setLinks(data.user.links);
+        setSavedLinks(data.user.links);
       }
       setSavedBio(bio);
       toast.success("Profile saved");
@@ -87,7 +114,7 @@ export default function ProfileEditor({
     } catch {
       toast.error("Couldn't save your profile");
     } finally {
-      setSavingBio(false);
+      setSavingProfile(false);
     }
   };
 
@@ -225,7 +252,7 @@ export default function ProfileEditor({
             </div>
           </div>
 
-          <form onSubmit={saveBio} className="space-y-4">
+          <form onSubmit={saveProfile} className="space-y-4">
             <Field
               label="Bio"
               hint={`${bio.length}/${BIO_LIMIT} characters`}
@@ -235,6 +262,7 @@ export default function ProfileEditor({
                   {...props}
                   rows={3}
                   value={bio}
+                  disabled={savingProfile}
                   maxLength={BIO_LIMIT}
                   onChange={(e) => setBio(e.target.value)}
                   placeholder="Photographer based in…"
@@ -242,14 +270,25 @@ export default function ProfileEditor({
               )}
             </Field>
 
+            <ProfileLinkFields
+              links={links}
+              isAdmin={isAdmin}
+              disabled={savingProfile}
+              error={linkError}
+              onChange={(next) => {
+                setLinkError(null);
+                setLinks(next);
+              }}
+            />
+
             <Button
               type="submit"
               variant="primary"
               size="sm"
-              loading={savingBio}
-              disabled={!bioDirty}
+              loading={savingProfile}
+              disabled={!profileDirty}
             >
-              {bioDirty ? "Save profile" : "Saved"}
+              {profileDirty ? "Save profile" : "Saved"}
             </Button>
           </form>
         </div>

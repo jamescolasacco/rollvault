@@ -4,6 +4,10 @@
 
 Push the reviewed commits to [`main`](https://github.com/jamescolasacco/rollvault/commits/main) first. The VPS checkout tracks `origin/main`. Start with a clean working tree on `main`, run `git fetch origin main`, and check that `git rev-parse origin/main` matches the intended release. Stage and test that exact revision in a separate directory. At cutover, fetch again, verify the revision is unchanged, and run `git merge --ff-only origin/main`. This splits a fast-forward pull into two steps so the service only runs a tested commit. Verify `git rev-parse HEAD origin/main` prints the same commit twice after deployment.
 
+## Profile links upgrade
+
+For existing vaults without the optional `User.profileLinks` column, back up SQLite and uploads, stop RollVault and apply [profile-links.sql](prisma/profile-links.sql) once with `npx --no-install prisma db execute --schema prisma/schema.prisma --file prisma/profile-links.sql`. Verify SQLite integrity and unchanged row counts. Regenerate the Prisma client before building. New databases include this column automatically. Older builds ignore it.
+
 ## Film format upgrade
 
 Existing vaults upgrading from `23ca338` need two optional text columns on Roll.

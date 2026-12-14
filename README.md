@@ -17,6 +17,12 @@ RollVault organizes film and digital photos into rolls. Group your rolls into ar
 *   **Command Palette:** ⌘K to jump to any roll or archive.
 *   **Account Security:** Email verification, optional authenticator app MFA (TOTP), password reset, and login via email or username.
 
+## Profile links
+
+In **Profile**, choose **Add link** below your bio. Paste a supported social profile URL or choose a platform and enter a handle. **Save profile** publishes up to eight links in order. Remove a row and save again to take a link down.
+
+Only accounts on the ADMIN tier can add a **Website**. The server checks the account tier on save and when displaying the profile. Social links point directly to the chosen platform without tracking parameters. Bios stay plain text.
+
 ## Digital collections
 
 Choose Digital, select photos, and use Create and upload. Titles and descriptions are optional. Add more photos later from the editor. Each photo has its own camera, lens, ISO, aperture, shutter speed, focal length, and calendar date from EXIF when present. A matching camera can supply the sensor format. Photos with missing metadata are still accepted. Film scans keep their roll-level settings.

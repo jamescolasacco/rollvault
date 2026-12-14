@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { requireVaultSession } from "@/lib/vaultSession";
 import { PUBLIC_ROLL_FILTER } from "@/lib/rollPins";
 import { prisma } from "@/lib/prisma";
+import { readProfileLinks } from "@/lib/profileLinks";
 import ProfileEditor from "./ProfileEditor";
 
 export const metadata = { title: "Profile" };
@@ -15,6 +16,7 @@ export default async function ProfilePage() {
       select: {
         username: true,
         bio: true,
+        profileLinks: true,
         avatar: true,
         tier: true,
         email: true,
@@ -42,5 +44,7 @@ export default async function ProfilePage() {
 
   if (!user) redirect("/login");
 
-  return <ProfileEditor user={{ ...user, photoCount }} rolls={rolls} />;
+  const { profileLinks, ...profile } = user;
+  const links = readProfileLinks(profileLinks, user.tier);
+  return <ProfileEditor key={user.tier} user={{ ...profile, links, photoCount }} rolls={rolls} />;
 }

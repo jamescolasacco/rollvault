@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { Prisma } from "@prisma/client";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { parseProfileLinks, readProfileLinks } from "@/lib/profileLinks";
 import {
     isValidEmail,
     normalizeEmail,
@@ -32,12 +33,13 @@ export async function PATCH(req: Request) {
         if (!body || typeof body !== "object" || Array.isArray(body)) {
             return NextResponse.json({ error: "Invalid profile details." }, { status: 400 });
         }
-        const { bio, avatar, email, currentPassword } = body;
+        const { bio, avatar, email, currentPassword, links } = body;
 
         const currentUser = await prisma.user.findUnique({
             where: { id: session.user.id },
             select: {
                 id: true,
+                tier: true,
                 password: true,
                 email: true,
                 emailVerified: true,
@@ -54,6 +56,13 @@ export async function PATCH(req: Request) {
             return NextResponse.json({ error: "Bio must be at most 280 characters." }, { status: 400 });
         }
         if (bio !== undefined) dataToUpdate.bio = bio;
+        if (links !== undefined) {
+            const parsed = parseProfileLinks(links, currentUser.tier === "ADMIN");
+            if ("error" in parsed) {
+                return NextResponse.json(parsed, { status: parsed.forbidden ? 403 : 400 });
+            }
+            dataToUpdate.profileLinks = parsed.links.length ? JSON.stringify(parsed.links) : null;
+        }
         if (avatar === null) dataToUpdate.avatar = null;
         else if (avatar !== undefined) return NextResponse.json({ error: "Use the avatar upload form." }, { status: 400 });
 
@@ -92,26 +101,12 @@ export async function PATCH(req: Request) {
             }
         }
 
-        if (Object.keys(dataToUpdate).length === 0 && !requestedEmailChange) {
-            const unchangedUser = await prisma.user.findUnique({
-                where: { id: session.user.id },
-                select: {
-                    id: true,
-                    username: true,
-                    bio: true,
-                    avatar: true,
-                    email: true,
-                    emailVerified: true,
-                    totpEnabled: true,
-                },
-            });
-            return NextResponse.json({ success: true, user: unchangedUser });
-        }
-
         const userSelect = {
             id: true,
             username: true,
             bio: true,
+            profileLinks: true,
+            tier: true,
             avatar: true,
             email: true,
             emailVerified: true,
@@ -125,7 +120,8 @@ export async function PATCH(req: Request) {
                     select: userSelect,
                 })
                 : await prisma.user.update({
-                    where: { id: session.user.id },
+                    // The tier may have changed since link validation.
+                    where: { id: session.user.id, tier: links === undefined ? undefined : currentUser.tier },
                     data: dataToUpdate,
                     select: userSelect,
                 });
@@ -197,7 +193,11 @@ export async function PATCH(req: Request) {
             }
         }
 
-        const payload: Record<string, unknown> = { success: true, user: updated };
+        const { profileLinks, tier, ...user } = updated;
+        const payload: Record<string, unknown> = {
+            success: true,
+            user: { ...user, links: readProfileLinks(profileLinks, tier) },
+        };
         if (requestedEmailChange && !deliveryWarnings.length) {
             payload.pendingEmailChange = requestedEmailChange;
         }
@@ -207,6 +207,9 @@ export async function PATCH(req: Request) {
 
         return NextResponse.json(payload);
     } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
+            return NextResponse.json({ error: "Profile changed. Refresh and try again." }, { status: 409 });
+        }
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
             return NextResponse.json(
                 { error: "Email is already in use." },
