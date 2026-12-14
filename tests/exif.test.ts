@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import sharp from "sharp";
 import { readPhotoCapture } from "../lib/exif";
+import { importCapture } from "../lib/importCapture";
 
 const image = () => sharp({ create: { width: 16, height: 16, channels: 3, background: "teal" } });
 
@@ -23,6 +24,21 @@ test("digital uploads read camera-local exposure data and never import private E
       focalLength: "28", shutterSpeed: "1/250", iso: 400, dateTaken: "2024-02-29",
     }, format);
   }
+});
+
+test("Canon M50 Mark II EXIF spellings resolve to APS-C without matching other bodies", async () => {
+  async function upload(Model: string, Make?: string) {
+    const buffer = await image().withExif({ IFD0: Make ? { Make, Model } : { Model } }).jpeg().toBuffer();
+    return importCapture(buffer);
+  }
+  for (const model of ["Canon EOS M50m2", "EOS M50m2", "M50m2", "Canon EOS M50 Mk II", "Canon M50 Mk2"]) {
+    const expected = { camera: "Canon EOS M50 Mark II", sensorFormat: "APS-C" };
+    assert.deepEqual(await upload(model, "Canon"), expected, model);
+    assert.deepEqual(await upload(model), expected, model);
+  }
+  assert.deepEqual(await upload("Canon EOS M50"), { camera: "Canon EOS M50", sensorFormat: "APS-C" });
+  assert.deepEqual(await upload("Canon EOS R8"), { camera: "Canon EOS R8", sensorFormat: "Full frame" });
+  assert.deepEqual(await upload("Canon EOS M50m20"), { camera: "Canon EOS M50m20" });
 });
 
 test("fallback APEX tags, long exposures, high ISO and partial metadata", async () => {

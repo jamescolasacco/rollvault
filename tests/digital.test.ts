@@ -34,7 +34,10 @@ test("camera search finds digital and film models from either mode", () => {
     assert.equal(lookup("a7iv")[0].name, "Sony a7 IV");
     assert.equal(lookup("x100vi")[0].sensorFormat, "APS-C");
     assert.equal(lookup("gr iii")[0].name, "Ricoh GR III");
-    assert.equal(lookup("canon m50 ii")[0].name, "Canon EOS M50 Mark II");
+    for (const query of ["canon m50 ii", "Canon EOS M50m2", "m50m2", "canon m50 mk2"]) {
+      assert.equal(lookup(query)[0].name, "Canon EOS M50 Mark II");
+      assert.equal(lookup(query)[0].sensorFormat, "APS-C");
+    }
     assert.equal(lookup("nikon z8")[0].sensorFormat, "Full frame");
     assert.equal(lookup("iphone 15 pro")[0].isDigital, true);
     assert.equal(lookup("xr10")[0].isDigital, false);
@@ -126,6 +129,24 @@ test("photo edits normalize units and reject unsupported fields and broken expos
   for (const value of [{ gps: "ignored" }, { aperture: "f/0" }, { shutterSpeed: "1/0" },
     { shutterSpeed: "-3" }, { iso: 1.3 }, { camera: 123 }, { dateTaken: "2026-04-31" }]) {
     assert.ok("error" in parseCapturePatch(value));
+  }
+});
+
+test("older M50m2 imports share a roll tag with new uploads without changing saved details", () => {
+  const legacy = Object.freeze({ camera: "Canon EOS M50m2", sensorFormat: null });
+  const current = { camera: "Canon EOS M50 Mark II", sensorFormat: "APS-C" };
+  for (const photos of [[legacy], [legacy, current], [current, legacy]]) {
+    const details = collectionDetails(photos);
+    assert.equal(details.camera, current.camera);
+    assert.equal(captureSummary(details), "Digital · APS-C");
+    assert.ok(matchesRollSearch({ title: "Test", ...details }, "m50 aps-c"));
+  }
+  assert.equal(collectionDetails([{ ...legacy, sensorFormat: "Custom" }]).sensorFormat, "Custom");
+  assert.equal(collectionDetails([{ ...current, sensorFormat: null }]).sensorFormat, null);
+  for (const other of [{}, { camera: "Canon EOS M50m20" }, { camera: "Canon EOS R8", sensorFormat: "Full frame" }]) {
+    const mixed = collectionDetails([legacy, other]);
+    assert.equal(mixed.sensorFormat, null);
+    assert.equal(mixed.camera, null);
   }
 });
 

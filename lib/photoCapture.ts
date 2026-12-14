@@ -95,12 +95,21 @@ export function earliestCapture(photos: CapturePatch[]) {
   return photos.reduce<string | null>((first, p) => earlierDay(first, p.dateTaken), null);
 }
 
+// Older uploads kept Canon's literal EXIF model before it was in the catalog.
+// Resolve it only in roll summaries. Keep saved overrides and leave cleared
+// sensor fields on correctly identified cameras alone.
+function summaryEquipment(photo: CapturePatch) {
+  if (!photo.camera || !/^(?:Canon\s+)?(?:EOS\s+)?M50m2$/i.test(photo.camera)) return photo;
+  return { ...photo, camera: "Canon EOS M50 Mark II", sensorFormat: photo.sensorFormat ?? "APS-C" };
+}
+
 // A mixed collection must never claim every frame was shot on the first
 // camera. Only show shared equipment when it applies to the entire set.
 export function collectionDetails(photos: CapturePatch[]) {
+  const equipment = photos.map(summaryEquipment);
   function common(field: "camera" | "lens" | "sensorFormat") {
-    const value = photos[0]?.[field];
-    return value && photos.every((p) => p[field] === value) ? value : null;
+    const value = equipment[0]?.[field];
+    return value && equipment.every((p) => p[field] === value) ? value : null;
   }
   const dateTaken = earliestCapture(photos);
   return { isDigital: true, camera: common("camera"), lens: common("lens"), sensorFormat: common("sensorFormat"), dateTaken };
