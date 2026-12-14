@@ -66,8 +66,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} ${sourceSerif.variable}`}>
       <body className="min-h-dvh bg-surface text-text antialiased">
-        {/* Opacity is driven by --grain-opacity, which gallery surfaces set
-            to 0. One element, no conditional render, no grain over photos. */}
+        {/* A single texture behind the page, disabled on gallery surfaces. */}
         <div className="film-grain" aria-hidden />
         <Providers>{children}</Providers>
       </body>

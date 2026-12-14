@@ -409,6 +409,10 @@ export default function ProfileEditor({
         <PinnedRollsManager initialRolls={rolls} />
       </Reveal>
 
+      <Link href="/privacy" className="inline-flex min-h-11 items-center text-sm text-text-muted underline underline-offset-4 hover:text-text">
+        Privacy policy
+      </Link>
+
       <Dialog
         open={Boolean(imageSrc)}
         onOpenChange={(next) => !uploading && !next && setImageSrc(null)}

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { SiteHeader } from "@/components/SiteHeader";
 
 export function AuthShell({
@@ -30,6 +31,9 @@ export function AuthShell({
         {footer && (
           <p className="mt-5 text-center text-sm text-text-muted">{footer}</p>
         )}
+        <Link href="/privacy" className="mx-auto mt-1 flex min-h-11 w-fit items-center text-[13px] text-text-muted underline underline-offset-4 hover:text-text">
+          Privacy policy
+        </Link>
       </div>
     </main>
   );
