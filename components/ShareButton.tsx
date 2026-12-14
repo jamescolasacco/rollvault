@@ -14,11 +14,13 @@ export function ShareButton({
   url,
   label = "Share",
   iconOnly = false,
+  compact = false,
   className,
 }: {
   url?: string;
   label?: string;
   iconOnly?: boolean;
+  compact?: boolean;
   className?: string;
 }) {
   const [copied, setCopied] = React.useState(false);
@@ -57,6 +59,7 @@ export function ShareButton({
           "font-mono text-[11px] uppercase tracking-[0.14em] text-text-muted",
           "transition-colors duration-(--dur-fast) hover:border-line-strong hover:text-text",
           iconOnly ? "h-10 w-10 justify-center border-transparent" : "h-10 px-3",
+          compact && "max-[400px]:w-10 max-[400px]:justify-center max-[400px]:px-0",
           className
         )}
       >
@@ -87,7 +90,7 @@ export function ShareButton({
             )}
           </AnimatePresence>
         </span>
-        {!iconOnly && <span>{copied ? "Copied" : label}</span>}
+        {!iconOnly && <span className={compact ? "max-[400px]:sr-only" : undefined}>{copied ? "Copied" : label}</span>}
       </button>
       {manualUrl && (
         <Dialog

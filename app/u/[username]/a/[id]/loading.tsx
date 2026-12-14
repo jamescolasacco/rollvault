@@ -1,3 +1,4 @@
+import { SiteHeader } from "@/components/SiteHeader";
 import { Skeleton } from "@/components/ui/primitives";
 
 /** Archive skeleton — scoped so it doesn't inherit the profile's shape. */
@@ -9,7 +10,7 @@ export default function ArchiveLoading() {
       aria-busy="true"
       aria-label="Loading archive"
     >
-      <div className="h-14 border-b border-line sm:h-16" />
+      <SiteHeader />
 
       <div className="mx-auto w-full max-w-2xl px-4 pt-12 sm:px-6 sm:pt-16">
         <div className="flex flex-col items-center gap-4 border-b border-line pb-8">

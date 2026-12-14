@@ -1,3 +1,4 @@
+import { SiteHeader } from "@/components/SiteHeader";
 import { Skeleton } from "@/components/ui/primitives";
 
 export default function ProfileLoading() {
@@ -8,7 +9,7 @@ export default function ProfileLoading() {
       aria-busy="true"
       aria-label="Loading profile"
     >
-      <div className="h-14 border-b border-line sm:h-16" />
+      <SiteHeader />
       <div className="mx-auto w-full max-w-2xl px-4 pt-12 sm:px-6 sm:pt-20">
         <div className="flex flex-col items-center gap-4">
           <Skeleton className="h-24 w-24 rounded-full" />

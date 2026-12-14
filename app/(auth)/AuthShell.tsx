@@ -1,10 +1,5 @@
-import Link from "next/link";
-import Image from "next/image";
+import { SiteHeader } from "@/components/SiteHeader";
 
-/**
- * Shared chrome for the auth routes, so the four of them stop each
- * re-declaring their own logo placement, glow and card.
- */
 export function AuthShell({
   title,
   subtitle,
@@ -17,22 +12,8 @@ export function AuthShell({
   footer?: React.ReactNode;
 }) {
   return (
-    <main className="relative flex min-h-dvh flex-col items-center justify-center px-4 py-16">
-
-      <Link
-        href="/"
-        aria-label="RollVault home"
-        className="absolute left-5 top-6 sm:left-8 sm:top-8"
-      >
-        <Image
-          src="/logo.png"
-          alt="RollVault"
-          width={128}
-          height={32}
-          priority
-          className="h-6 w-auto opacity-80 transition-opacity hover:opacity-100"
-        />
-      </Link>
+    <main className="relative flex min-h-dvh flex-col items-center justify-center px-4 pb-16 pt-[calc(4rem+env(safe-area-inset-top))]">
+      <SiteHeader className="absolute inset-x-0 top-0 border-transparent" />
 
       <div className="relative z-10 w-full max-w-sm">
         <div className="rounded-xl border border-line bg-surface-raised/80 p-5 sm:p-7 shadow-elev-3 backdrop-blur-sm">

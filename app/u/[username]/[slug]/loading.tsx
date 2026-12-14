@@ -1,3 +1,4 @@
+import { SiteHeader } from "@/components/SiteHeader";
 import { Skeleton } from "@/components/ui/primitives";
 
 /**
@@ -16,7 +17,7 @@ export default function RollViewerLoading() {
       aria-busy="true"
       aria-label="Loading roll"
     >
-      <div className="h-14 shrink-0 border-b border-line sm:h-16" />
+      <SiteHeader />
 
       <div className="flex shrink-0 flex-col items-center gap-3 px-6 pb-4 pt-6 sm:pt-8">
         <Skeleton className="h-9 w-72 max-w-full" />

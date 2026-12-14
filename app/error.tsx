@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { AlertTriangle } from "lucide-react";
+import { SiteHeader } from "@/components/SiteHeader";
 import { Button } from "@/components/ui/Button";
 
 export default function GlobalError({
@@ -16,7 +17,8 @@ export default function GlobalError({
   }, [error]);
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-6 px-6 text-center">
+    <div className="relative flex min-h-dvh flex-col items-center justify-center gap-6 px-6 pb-16 pt-[calc(4rem+env(safe-area-inset-top))] text-center">
+      <SiteHeader className="absolute inset-x-0 top-0 border-transparent" />
       <div className="flex h-12 w-12 items-center justify-center rounded-full bg-critical-soft">
         <AlertTriangle className="h-5 w-5 text-critical" />
       </div>

@@ -24,7 +24,7 @@ export default function DemoPage() {
     >
       <LockBodyScroll />
 
-      <GalleryHeader back={{ href: "/", label: "Home" }} />
+      <GalleryHeader />
 
       {/* Kept deliberately compact: every line here is height taken away from
           the photographs, which are the thing being demonstrated. */}

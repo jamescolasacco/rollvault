@@ -276,6 +276,18 @@ body,
   padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
 }
 
+/* Align with the vault's 6xl grid. Viewport-based insets keep the left
+   edge steady when switching between page and gallery scrollbars. */
+.site-header-row {
+  padding-inline: 1rem;
+}
+
+@media (min-width: 40rem) {
+  .site-header-row {
+    padding-inline: max(1.5rem, (100vw - var(--container-6xl)) / 2 + 1.5rem);
+  }
+}
+
 main[data-surface="gallery"] {
   padding-bottom: env(safe-area-inset-bottom);
 }
