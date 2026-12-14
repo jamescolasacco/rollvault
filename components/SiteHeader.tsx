@@ -9,7 +9,7 @@ export function SiteHeader({ children, className }: { children?: ReactNode; clas
     <header className={cn("shrink-0 border-b border-line pt-[env(safe-area-inset-top)]", className)}>
       <div className="site-header-row flex h-16 items-center gap-2 md:gap-4">
         <Link href="/" aria-label="RollVault home" className="flex min-h-11 shrink-0 items-center rounded-sm">
-          <Image priority src="/logo.png" alt="" width={116} height={24} className="h-6 w-auto" />
+          <Image priority src="/logo.png" alt="" width={116} height={24} className="h-6 w-[7.25rem]" />
         </Link>
         {children}
       </div>
