@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import { brandAssets } from "@/lib/brandAssets";
 import Image from "next/image";
 import { Download, Share, SquarePlus } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -39,7 +40,7 @@ export function InstallApp() {
         onOpenChange={setShowSteps}
         title={
           <span className="flex items-center gap-3">
-            <Image src="/apple-touch-icon.png" alt="" width={48} height={48} unoptimized className="rounded-xl" />
+            <Image src={brandAssets.apple} alt="" width={48} height={48} unoptimized className="rounded-xl" />
             Add RollVault to your Home Screen
           </span>
         }

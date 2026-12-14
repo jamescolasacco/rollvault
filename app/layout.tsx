@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { brandAssets } from "@/lib/brandAssets";
 import localFont from "next/font/local";
 import "./globals.css";
 import { Providers } from "./providers";
@@ -43,7 +44,7 @@ export const metadata: Metadata = {
   },
   other: { "apple-mobile-web-app-capable": "yes" },
   icons: {
-    apple: { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+    apple: { url: brandAssets.apple, sizes: "180x180", type: "image/png" },
   },
   title: {
     default: "RollVault",

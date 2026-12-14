@@ -1,8 +1,19 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { brandAssets } from "../lib/brandAssets";
 import test from "node:test";
 import sharp from "sharp";
 import manifest from "../app/manifest";
 import { getInstallOffer, promptInstall, subscribeToInstall } from "../lib/install";
+
+test("brand URLs refresh when the artwork changes", async () => {
+  for (const url of Object.values(brandAssets)) {
+    const [path, version] = url.split("?v=");
+    const contents = await readFile(`public${path}`);
+    assert.equal(version, createHash("sha256").update(contents).digest("hex").slice(0, 12));
+  }
+});
 
 test("the installed app opens the vault and includes the sign-in flow", async () => {
   const app = manifest();
@@ -14,8 +25,9 @@ test("the installed app opens the vault and includes the sign-in flow", async ()
     assert.ok(icons.some((icon) => icon.purpose === "any" && icon.sizes === size));
   }
   assert.ok(icons.some((icon) => icon.purpose === "maskable"));
-  for (const icon of [...icons, { src: "/apple-touch-icon.png", sizes: "180x180" }]) {
-    const image = await sharp(`public${icon.src}`).metadata();
+  for (const icon of [...icons, { src: brandAssets.apple, sizes: "180x180" }]) {
+    assert.match(icon.src, /\?v=[a-f0-9]{12}$/);
+    const image = await sharp(`public${icon.src.split("?")[0]}`).metadata();
     assert.equal(image.format, "png");
     assert.equal(`${image.width}x${image.height}`, icon.sizes);
     assert.equal(image.hasAlpha, false);
