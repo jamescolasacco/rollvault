@@ -1,3 +1,4 @@
+import { resolvePhotoCamera } from "./digitalCamera";
 import type { Photo, Prisma } from "@prisma/client";
 
 // Keep this list small. It is also the allowlist for technical details a
@@ -10,15 +11,7 @@ export const PHOTO_CAPTURE_SELECT = {
 export type PhotoCapture = Pick<Photo, keyof typeof PHOTO_CAPTURE_SELECT>;
 export type CapturePatch = Partial<PhotoCapture>;
 
-export function captureLine(photo: CapturePatch) {
-  return [
-    photo.camera, photo.lens,
-    photo.focalLength && `${photo.focalLength}mm`,
-    photo.aperture && `f/${photo.aperture}`,
-    photo.shutterSpeed && `${photo.shutterSpeed}s`,
-    photo.iso && `ISO ${photo.iso}`,
-  ].filter(Boolean).join(" · ");
-}
+export { captureLine } from "./capture";
 
 const decimal = /^(?:\d{1,8}(?:\.\d{1,8})?|\.\d{1,8})$/;
 
@@ -95,18 +88,10 @@ export function earliestCapture(photos: CapturePatch[]) {
   return photos.reduce<string | null>((first, p) => earlierDay(first, p.dateTaken), null);
 }
 
-// Older uploads kept Canon's literal EXIF model before it was in the catalog.
-// Resolve it only in roll summaries. Keep saved overrides and leave cleared
-// sensor fields on correctly identified cameras alone.
-function summaryEquipment(photo: CapturePatch) {
-  if (!photo.camera || !/^(?:Canon\s+)?(?:EOS\s+)?M50m2$/i.test(photo.camera)) return photo;
-  return { ...photo, camera: "Canon EOS M50 Mark II", sensorFormat: photo.sensorFormat ?? "APS-C" };
-}
-
 // A mixed collection must never claim every frame was shot on the first
 // camera. Only show shared equipment when it applies to the entire set.
 export function collectionDetails(photos: CapturePatch[]) {
-  const equipment = photos.map(summaryEquipment);
+  const equipment = photos.map(resolvePhotoCamera);
   function common(field: "camera" | "lens" | "sensorFormat") {
     const value = equipment[0]?.[field];
     return value && equipment.every((p) => p[field] === value) ? value : null;

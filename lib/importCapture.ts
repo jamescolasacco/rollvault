@@ -1,4 +1,4 @@
-import cameras from "./digitalCameras.json";
+import { resolvePhotoCamera } from "./digitalCamera";
 import lenses from "./filmLenses.json";
 import { readPhotoCapture } from "./exif";
 import { parseCapturePatch, type CapturePatch } from "./photoCapture";
@@ -22,9 +22,7 @@ function index<T extends [string, ...unknown[]]>(rows: T[], start: number) {
   return map;
 }
 
-type Camera = [string, number, string, ...string[]];
 type Lens = [string, number, ...string[]];
-let cameraIndex: Map<string, Camera | null> | undefined;
 let lensIndex: Map<string, Lens | null> | undefined;
 
 export async function importCapture(buffer: Buffer) {
@@ -35,19 +33,11 @@ export async function importCapture(buffer: Buffer) {
     const parsed = parseCapturePatch({ [field]: value });
     if ("data" in parsed) Object.assign(data, parsed.data);
   }
-  if (data.camera) {
-    cameraIndex ??= index(cameras.cameras as Camera[], 3);
-    const camera = cameraIndex.get(key(data.camera));
-    if (camera) {
-      data.camera = camera[0];
-      if (camera[2]) data.sensorFormat = camera[2];
-    }
-  }
   if (data.lens) {
     lensIndex ??= index(lenses.lenses as Lens[], 2);
     const lens = lensIndex.get(key(data.lens)) ??
       (/^(?:RF|EF)(?:-S)?\s*\d/i.test(data.lens) ? lensIndex.get(key("Canon " + data.lens)) : undefined);
     if (lens) data.lens = lens[0];
   }
-  return data;
+  return resolvePhotoCamera(data);
 }

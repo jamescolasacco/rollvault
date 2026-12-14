@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { deletePhotos } from "@/lib/deletePhotos";
 import { prisma } from "@/lib/prisma";
+import { findDigitalCamera, resolvePhotoCamera, sensorForCameraEdit } from "@/lib/digitalCamera";
 import { parseCapturePatch, PHOTO_CAPTURE_SELECT } from "@/lib/photoCapture";
 import { MAX_BULK_DELETE } from "@/lib/uploadLimits";
 
@@ -71,11 +72,28 @@ export async function PATCH(req: Request) {
 
     const photos = await prisma.$transaction(async (tx) => {
       const where = { id: { in: ids as string[] }, roll: { userId, isDigital: true } };
-      const owned = await tx.photo.findMany({ where, select: { rollId: true } });
+      const owned = await tx.photo.findMany({ where, select: { rollId: true, camera: true, sensorFormat: true } });
       if (owned.length !== ids.length || owned.some((p) => p.rollId !== owned[0].rollId)) return null;
 
       const rollId = owned[0].rollId;
-      const updated = await tx.photo.updateMany({ where, data: patch.data });
+      const data = { ...patch.data };
+      if (data.camera) {
+        data.camera = findDigitalCamera(data.camera)?.name ?? data.camera;
+        if (!("sensorFormat" in data)) {
+          const sensor = sensorForCameraEdit(owned.map(resolvePhotoCamera), data.camera);
+          if (sensor) data.sensorFormat = sensor;
+        }
+      } else if (data.camera === undefined && data.sensorFormat === null) {
+        // Once an inferred sensor is explicitly cleared, keep the recognized
+        // name so the next read won't infer the same sensor again.
+        for (const camera of new Set(owned.map(p => p.camera))) {
+          const model = findDigitalCamera(camera);
+          if (model?.sensorFormat && model.name !== camera) {
+            await tx.photo.updateMany({ where: { ...where, camera }, data: { camera: model.name } });
+          }
+        }
+      }
+      const updated = await tx.photo.updateMany({ where, data });
       if (updated.count !== ids.length) throw new Error("Selection changed during update");
       await tx.roll.update({ where: { id: rollId, userId }, data: { updatedAt: new Date() } });
       return tx.photo.findMany({ where, select: { id: true, ...PHOTO_CAPTURE_SELECT } });
@@ -83,7 +101,7 @@ export async function PATCH(req: Request) {
     if (!photos) {
       return NextResponse.json({ error: "Select photos from a single digital collection you own." }, { status: 403 });
     }
-    return NextResponse.json({ photos });
+    return NextResponse.json({ photos: photos.map(resolvePhotoCamera) });
   } catch (error) {
     console.error("Photo details update failed", error);
     return NextResponse.json({ error: "Couldn’t update photo details." }, { status: 500 });

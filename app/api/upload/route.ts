@@ -5,6 +5,7 @@ import { AWAITING_FIRST_BATCH, FREE_TIER_PHOTO_LIMIT, MAX_ORDER_INDEX, UPLOAD_ID
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { deleteImageFiles, processImage, validateUploadFile } from "@/lib/images";
+import { resolvePhotoCamera } from "@/lib/digitalCamera";
 import { importCapture } from "@/lib/importCapture";
 import { imageReadError, readUploadForm } from "@/lib/uploadForm";
 import { buildUploadVerificationMessage } from "@/lib/uploadVerification";
@@ -84,7 +85,7 @@ export async function POST(req: Request) {
     }
     if (id) {
       const existing = await prisma.photo.findUnique({ where: { id, rollId } });
-      if (existing) return NextResponse.json({ photo: existing });
+      if (existing) return NextResponse.json({ photo: roll.isDigital ? resolvePhotoCamera(existing) : existing });
     }
     const isFree = roll.user.tier === "FREE";
     const owned = { roll: { userId } };
@@ -160,7 +161,7 @@ export async function POST(req: Request) {
 
     if (result.error) return result.error;
     if (result.photo.url === processed.url) pendingFile = null;
-    return NextResponse.json({ photo: result.photo });
+    return NextResponse.json({ photo: roll.isDigital ? resolvePhotoCamera(result.photo) : result.photo });
   } catch (error) {
     console.error("Upload error", error);
     return NextResponse.json({ error: "Upload failed" }, { status: 500 });

@@ -77,6 +77,17 @@ test("private photo history includes saved settings from this owner's digital co
     assert.deepEqual(history.shutterSpeed, ["1/250"]);
     assert.deepEqual(history.focalLength, ["28"]);
     assert.doesNotMatch(JSON.stringify(history), /private\.webp/);
+
+    await prisma.photo.updateMany({ where: { rollId: digital.id }, data: { camera: "SONY ILCE-7M4" } });
+    const index = await vaultCaptures("owner");
+    const result = index.summarize(digital);
+    assert.equal(result.camera, "Sony a7 IV");
+    assert.equal(result.sensorFormat, "Full frame");
+    assert.ok("photoKeywords" in result && Array.isArray(result.photoKeywords) && result.photoKeywords.includes("SONY ILCE-7M4"));
+    assert.equal(index.groups.get(digital.id)?.[0].camera, "Sony a7 IV");
+    const stored = await prisma.photo.findFirstOrThrow({ where: { rollId: digital.id } });
+    assert.equal(stored.camera, "SONY ILCE-7M4");
+    assert.equal(stored.sensorFormat, null);
   } finally {
     await prisma.$disconnect();
   }

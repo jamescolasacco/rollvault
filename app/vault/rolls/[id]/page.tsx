@@ -1,3 +1,4 @@
+import { resolvePhotoCamera } from "@/lib/digitalCamera";
 import { PHOTO_CAPTURE_SELECT } from "@/lib/photoCapture";
 import { ROLL_METADATA_SELECT } from "@/lib/rollCardSelect";
 import { notFound } from "next/navigation";
@@ -96,7 +97,7 @@ export default async function RollEditorPage({
         lab: roll.lab,
         archiveIds: roll.archives.map((archive) => archive.id),
       }}
-      initialPhotos={roll.photos}
+      initialPhotos={roll.isDigital ? roll.photos.map(resolvePhotoCamera) : roll.photos}
       archives={archives}
       publicPath={`/u/${roll.user.username}/${roll.slug || roll.id}`}
       uploadLockMessage={buildUploadVerificationMessage({

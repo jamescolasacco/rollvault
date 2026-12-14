@@ -94,6 +94,29 @@ test("digital uploads import only capture details and edits apply to exactly one
     assert.deepEqual(await read(extra), original);
     assert.equal((await prisma.photo.findUniqueOrThrow({ where: { id: first } })).caption, "Morning");
 
+    const legacy = await prisma.photo.create({ data: {
+      rollId: digital.id, url: "/legacy.webp", camera: "Panasonic DC-GH5",
+    } });
+    const edit = async (changes: object) => {
+      const response = await patch([legacy.id], changes);
+      assert.equal(response.status, 200);
+      return (await response.json()).photos[0];
+    };
+    assert.equal((await edit({ iso: 200 })).sensorFormat, "Micro Four Thirds");
+    assert.equal((await read(legacy.id)).camera, "Panasonic DC-GH5", "unrelated edits leave old tags intact");
+    assert.equal((await edit({ sensorFormat: null })).sensorFormat, null);
+    assert.equal((await edit({ iso: 400 })).sensorFormat, null, "an explicit clear survives later reads");
+    assert.equal((await edit({ camera: "ILCE-7M4" })).sensorFormat, "Full frame");
+    assert.equal((await read(legacy.id)).camera, "Sony a7 IV");
+    assert.equal((await edit({ camera: "Fuji X-T5" })).sensorFormat, "APS-C");
+    assert.equal((await edit({ sensorFormat: "Custom" })).sensorFormat, "Custom");
+    assert.equal((await edit({ camera: "Canon EOS R6m2" })).sensorFormat, "Custom");
+    assert.equal((await edit({ camera: "Nikon Z8", sensorFormat: null })).sensorFormat, null);
+    const mixed = await patch([legacy.id, first], { camera: "Fujifilm X-T5" });
+    assert.equal(mixed.status, 200);
+    assert.equal((await read(legacy.id)).sensorFormat, null);
+    assert.equal((await read(first)).sensorFormat, "Full frame");
+
     const snapshot = () => prisma.photo.findMany({ orderBy: { id: "asc" } });
     const before = await snapshot();
     for (const ids of [[], [first, first], [first, 1], [first, ""], "invalid"]) {

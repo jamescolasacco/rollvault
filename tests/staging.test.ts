@@ -41,7 +41,7 @@ test("background uploads stay private until the owner creates a roll", async (t)
     }
     const buffer = await sharp({ create: { width: 16, height: 24, channels: 3, background: "teal" } })
       .withExif({
-        IFD0: { Make: "Canon", Model: "Canon EOS R8" },
+        IFD0: { Make: "Panasonic", Model: "DC-S5M2" },
         IFD2: { ISOSpeedRatings: "400", DateTimeOriginal: "2024:02:29 08:35:12" },
         IFD3: { GPSLatitudeRef: "N", GPSLatitude: "25/1 30/1 10/1" },
       }).jpeg().toBuffer();
@@ -115,7 +115,8 @@ test("background uploads stay private until the owner creates a roll", async (t)
       const photos = await prisma.photo.findMany({ where: { rollId: roll.id }, orderBy: { orderIndex: "asc" } });
       assert.deepEqual(photos.map(p => p.orderIndex), [0, 1, 2]);
       for (const p of photos) {
-        assert.equal(p.camera, "Canon EOS R8");
+        assert.equal(p.camera, "Panasonic Lumix S5 II");
+        assert.equal(p.sensorFormat, "Full frame");
         assert.equal(p.iso, 400);
         assert.equal(p.dateTaken, "2024-02-29");
         assert.equal((await sharp(resolve("public" + p.url)).metadata()).exif, undefined);

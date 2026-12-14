@@ -11,6 +11,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Field, Input } from "@/components/ui/Field";
 import { toast } from "@/components/ui/Toast";
 import { digitalCameras, sensorFormats } from "@/lib/cameras";
+import { sensorForCameraEdit } from "@/lib/digitalCamera";
 import { cn } from "@/lib/cn";
 import { imageSrc } from "@/lib/imageUrl";
 import { parseCapturePatch, type PhotoCapture } from "@/lib/photoCapture";
@@ -56,7 +57,10 @@ export function PhotoDetailsDialog({
   const router = useRouter();
   const { confirm, confirmDialog } = useConfirm();
   const [original] = useState(() => commonValues(photos));
-  const [changes, setChanges] = useState<Draft>({});
+  const [edits, setChanges] = useState<Draft>({});
+  // Derive the preview so resetting the camera also removes its suggestion.
+  const automatic = "sensorFormat" in edits ? undefined : sensorForCameraEdit(photos, edits.camera);
+  const changes = automatic ? { ...edits, sensorFormat: automatic } : edits;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const bulk = photos.length > 1;
@@ -70,7 +74,10 @@ export function PhotoDetailsDialog({
       const next = { ...previous };
       // Erasing a draft in a mixed field restores the individual values.
       // Only the explicit clear button supplies null for a mixed field.
-      if (text === undefined || text === original[key] || (original[key] === undefined && text !== null && !text.trim())) {
+      if (key === "sensorFormat" && next.camera && text !== undefined && original[key] !== undefined) {
+        // A manual choice, including clearing a suggestion, wins over the camera.
+        next[key] = text;
+      } else if (text === undefined || text === original[key] || (original[key] === undefined && text !== null && !text.trim())) {
         delete next[key];
       } else {
         next[key] = text;
@@ -119,12 +126,12 @@ export function PhotoDetailsDialog({
 
   function field(key: Key, control: ReactNode, wide = false) {
     const mixed = original[key] === undefined;
-    const changed = key in changes;
+    const changed = key in edits;
     const action = (changed ? "Reset " : "Clear ") + labels[key];
     return (
       <div key={key} className={cn("relative min-w-0 max-[360px]:col-span-2", wide && "col-span-2 sm:col-span-1")}>
         {control}
-        {(changed || mixed || original[key]) && (
+        {(key in changes || mixed || original[key]) && (
           <button
             type="button"
             className="absolute -top-2 right-0 flex h-7 min-w-7 items-center justify-end gap-1 text-xs text-text-muted hover:text-text"

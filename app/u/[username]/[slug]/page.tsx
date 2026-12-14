@@ -1,3 +1,4 @@
+import { resolvePhotoCamera } from "@/lib/digitalCamera";
 import { PHOTO_CAPTURE_SELECT, collectionDetails } from "@/lib/photoCapture";
 import { ROLL_METADATA_SELECT } from "@/lib/rollCardSelect";
 import { captureSummary } from "@/lib/capture";
@@ -55,12 +56,13 @@ const getRoll = cache(async (username: string, slug: string) => {
   const publish = roll.isDigital && roll.showPhotoDetails;
   // Strip private settings before passing props to any client component.
   // Hiding an info button alone would leave those tags in the page payload.
-  const photos = publish ? roll.photos : roll.photos.map(
+  const published = publish ? roll.photos.map(resolvePhotoCamera) : [];
+  const photos = publish ? published : roll.photos.map(
     ({ id, url, displayUrl, thumbUrl, width, height, blurDataUrl, caption }) =>
       ({ id, url, displayUrl, thumbUrl, width, height, blurDataUrl, caption })
   );
   if (!roll.isDigital) return { ...roll, isDigital: false as const, photos, dateTaken: null };
-  const summary = collectionDetails(publish ? roll.photos : []);
+  const summary = collectionDetails(published);
   return { ...roll, ...summary, iso: null, photos };
 });
 

@@ -1,15 +1,13 @@
-import archive from "./digitalCameras.json";
+import { digitalModels } from "./digitalCamera";
 import { filmCameras } from "./filmCameras";
 import type { CatalogEntry } from "./metadataSearch";
 
 // Camera entries carry the medium so a model found from either side of the
 // switch can open the right fields. Some models have no reliable sensor data.
-const rows = archive.cameras as [string, number, string, ...string[]][];
 const featured = new Set(["Canon EOS R8", "Sony a7 IV", "Fujifilm X-T5", "Nikon Z6 III", "Ricoh GR III"]);
-export const digitalCameras: CatalogEntry[] = rows.map(([name, , sensor, ...aliases]) => ({
-  name, aliases, isDigital: true, featured: featured.has(name),
-  sensorFormat: sensor || undefined,
-  detail: sensor ? "Digital · " + sensor : "Digital",
+export const digitalCameras: CatalogEntry[] = digitalModels.map((model) => ({
+  ...model, isDigital: true, featured: featured.has(model.name),
+  detail: model.sensorFormat ? "Digital · " + model.sensorFormat : "Digital",
 }));
 
 const film = filmCameras.map((item) => ({ ...item, isDigital: false, detail: "Film" }));

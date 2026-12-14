@@ -9,7 +9,7 @@ import { ChevronLeft, ChevronRight, Info, X, ZoomIn, ZoomOut } from "lucide-reac
 import { cn } from "@/lib/cn";
 import { imageSrc } from "@/lib/imageUrl";
 import { fastTransition, softSpring } from "@/lib/motion";
-import { captureLine } from "@/lib/photoCapture";
+import { captureLine } from "@/lib/capture";
 import { panLimit, swipeStep } from "./navigation";
 import { aspectOf, type GalleryPhoto } from "./types";
 
