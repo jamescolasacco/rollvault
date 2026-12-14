@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Undo2, X } from "lucide-react";
@@ -32,6 +32,12 @@ const labels = {
 type Key = keyof PhotoCapture;
 type Draft = Partial<Record<Key, string | null>>;
 const keys = Object.keys(labels) as Key[];
+
+// Blurring a metadata field closes its suggestions and recenters the dialog.
+// Keep the button under the pointer until the click has actually landed.
+function holdFieldFocus(event: MouseEvent<HTMLButtonElement>) {
+  event.preventDefault();
+}
 
 // An omitted field has different values across this selection. A shared blank
 // is distinct, so it never looks as if existing metadata has been erased.
@@ -137,7 +143,11 @@ export function PhotoDetailsDialog({
             className="absolute -top-2 right-0 flex h-7 min-w-7 items-center justify-end gap-1 text-xs text-text-muted hover:text-text"
             aria-label={action}
             title={action}
-            onClick={() => change(key, changed ? undefined : null)}
+            onMouseDown={holdFieldFocus}
+            onClick={(event) => {
+              event.currentTarget.focus({ preventScroll: true });
+              change(key, changed ? undefined : null);
+            }}
           >
             {changed ? <Undo2 size={14} /> : (
               <>
@@ -230,8 +240,8 @@ export function PhotoDetailsDialog({
               </p>
             )}
             <div className="flex items-center justify-end gap-1">
-              <Button type="button" variant="ghost" onClick={dismiss} disabled={saving} className="h-11 px-3">Cancel</Button>
-              <Button type="submit" variant="primary" loading={saving} disabled={!dirty} className="h-11 px-3">
+              <Button type="button" variant="ghost" onMouseDown={holdFieldFocus} onClick={dismiss} disabled={saving} className="h-11 px-3">Cancel</Button>
+              <Button type="submit" variant="primary" onMouseDown={holdFieldFocus} loading={saving} disabled={!dirty} className="h-11 px-3">
                 {saving ? "Saving…" : bulk ? `Apply to ${photos.length} photos` : "Save changes"}
               </Button>
             </div>
