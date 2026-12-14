@@ -1,4 +1,4 @@
--- Existing profiles keep their current order until the owner chooses a date sort.
+-- For vaults without a profile order setting.
 BEGIN IMMEDIATE;
-ALTER TABLE "User" ADD COLUMN "profileRollOrder" TEXT NOT NULL DEFAULT 'created';
+ALTER TABLE "User" ADD COLUMN "profileRollOrder" TEXT NOT NULL DEFAULT 'newest';
 COMMIT;

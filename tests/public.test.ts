@@ -65,12 +65,14 @@ test("profile, archive links and roll previews agree on what is listed", async (
         assert.equal(page.match(/<time\b[^>]* datetime="2023-01-02"/gi)?.length, 2);
         assert.doesNotMatch(page, /2019-02-01|2026-02-01/);
       };
-      assert.equal(user.profileRollOrder, "created");
-      await expectOrder(["undated", "tie", "film", "export"]);
-      await prisma.user.update({ where: { id: userId }, data: { profileRollOrder: "newest" } });
+      assert.equal(user.profileRollOrder, "newest");
       await expectOrder(["tie", "export", "film", "undated"]);
+      await prisma.user.update({ where: { id: userId }, data: { profileRollOrder: "created" } });
+      await expectOrder(["undated", "tie", "film", "export"]);
       await prisma.user.update({ where: { id: userId }, data: { profileRollOrder: "oldest" } });
       await expectOrder(["film", "tie", "export", "undated"]);
+      await prisma.user.update({ where: { id: userId }, data: { profileRollOrder: "unknown" } });
+      await expectOrder(["tie", "export", "film", "undated"]);
     });
 
     const unlisted = await prisma.archive.create({

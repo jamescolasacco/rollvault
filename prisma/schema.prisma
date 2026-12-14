@@ -18,7 +18,7 @@ model User {
   totpPendingSecret   String?
   bio                 String?
   profileLinks        String?
-  profileRollOrder    String               @default("created")
+  profileRollOrder    String               @default("newest")
   avatar              String?
   tier                String               @default("FREE")
   failedSignInAttempts Int                @default(0)

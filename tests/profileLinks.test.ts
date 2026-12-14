@@ -94,7 +94,7 @@ test("profile saves and public links use the owner's current tier, even after a 
   try {
     const owner = await prisma.user.create({ data: { id, username: id, password: "stub", email: "test@example.com", emailVerified: true } });
     await t.test("roll order is saved independently and invalid values reject the entire edit", async () => {
-      assert.equal(owner.profileRollOrder, "created");
+      assert.equal(owner.profileRollOrder, "newest");
       for (const profileRollOrder of ["oldest", "created", "newest"]) {
         const result = await save({ profileRollOrder });
         assert.equal(result.status, 200);

@@ -12,12 +12,19 @@ The app limits form overhead to 64 KiB and avatars to 10 MiB.
 
 ## Profile roll order upgrade
 
-Regenerate the Prisma client before building. For an existing vault without
-`User.profileRollOrder`, back up the database and uploads, stop RollVault,
-then run `npx --no-install prisma db execute --schema prisma/schema.prisma --file prisma/profile-roll-order.sql` once.
-Check SQLite integrity and row counts before restarting. The new column
-defaults to the existing order. Digital export dates use the same calendar
-field as film development dates and leave capture metadata untouched.
+Regenerate the Prisma client before building. Check `PRAGMA table_info("User")`
+to choose the upgrade for an existing vault.
+
+- If `profileRollOrder` is missing, use `prisma/profile-roll-order.sql`.
+- If its default is `'created'`, use `prisma/profile-roll-order-default.sql`.
+  All profiles with the former default move to newest roll date first.
+  The original setting did not distinguish a manual return to Recently added.
+  Existing date choices stay in place.
+- If its default is `'newest'`, skip both scripts.
+
+Back up the database and uploads, stop RollVault, then run
+`npx --no-install prisma db execute --schema prisma/schema.prisma --file <selected-file>`.
+Check SQLite integrity, foreign keys and row counts before restarting.
 
 ## Profile links upgrade
 

@@ -94,6 +94,12 @@ first time. RollVault requires an internet connection.
 
 ## Sharing rolls
 
+Public profiles and archives show the newest roll dates first by default.
+Digital rolls use the export date and film rolls use the development date.
+Pinned rolls stay at the top of the profile. Undated rolls come last, and
+the most recently added roll wins a tie. Under **Profile → Roll order**,
+you can choose **Roll date · oldest first** or **Recently added** instead.
+
 Unlisted rolls and archives remain accessible to anyone who has their link.
 Unlisting an archive removes its rolls from the profile, pins and other public
 archives. The archive link still shows its members, except for rolls that were
