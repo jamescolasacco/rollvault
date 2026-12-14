@@ -19,9 +19,9 @@ for (const [path, size] of [
   ["icons/icon-192.png", 192],
   ["icons/icon-512.png", 512],
 ]) {
-  await icon(size, "-80 -46 186 186").flatten({ background }).toFile(`public/${path}`);
+  await icon(size, "-91 -57 208 208").flatten({ background }).toFile(`public/${path}`);
 }
-await icon(512, "-102 -68 232 232").flatten({ background }).toFile("public/icons/icon-maskable-512.png");
+await icon(512, "-116 -82 260 260").flatten({ background }).toFile("public/icons/icon-maskable-512.png");
 
 // Preserve the original image URL for existing links and cached pages.
 await sharp(Buffer.from(logo), { density: 720 }).png().toFile("public/logo.png");
