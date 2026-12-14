@@ -250,7 +250,7 @@ export default async function PublicProfilePage({
         <footer className="pt-20 text-center">
           <Link
             href="/"
-            className="text-sm text-text-faint transition-colors hover:text-text-muted"
+            className="font-serif text-sm italic text-text-faint transition-colors hover:text-text-muted"
           >
             Powered by RollVault
           </Link>
