@@ -112,7 +112,12 @@ function parseLink(input: unknown, isAdmin: boolean): ProfileLink | string {
   const network = networks.find((n) => n.id === platform);
   if (!network) return "Choose a supported social platform.";
   const value = socialHandle(network, text);
-  return value ? { platform: network.id, value } : `Enter a ${network.label} username or profile URL.`;
+  if (!value) {
+    return network.id === "spotify"
+      ? "Paste your Spotify profile or artist URL."
+      : `Enter your ${network.label} username or profile URL.`;
+  }
+  return { platform: network.id, value };
 }
 
 type Result = { links: ProfileLink[] } | { error: string; index?: number; forbidden?: boolean };
