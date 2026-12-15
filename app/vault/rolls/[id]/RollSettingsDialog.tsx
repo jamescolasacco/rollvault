@@ -21,6 +21,7 @@ export interface RollSettings extends RollMetadata {
   description: string | null;
   coverImage: string | null;
   showOnProfile: boolean;
+  downloadsSupported: boolean;
   allowDownloads: boolean;
   archiveIds: string[];
 }
@@ -37,7 +38,6 @@ export function RollSettingsDialog({
   roll,
   archives,
   fallbackCover,
-  missingOriginals,
   uploading,
   onCoverChange,
   onSaved,
@@ -47,7 +47,6 @@ export function RollSettingsDialog({
   roll: RollSettings;
   archives: ArchiveOption[];
   fallbackCover: string | null;
-  missingOriginals: number;
   uploading: boolean;
   onCoverChange: (url: string | null) => void;
   onSaved: (roll: RollSettings, pinned: boolean) => void;
@@ -111,8 +110,10 @@ export function RollSettingsDialog({
           previousIsDigital: roll.isDigital,
           showPhotoDetails: draft.showPhotoDetails,
           previousShowPhotoDetails: roll.showPhotoDetails,
-          allowDownloads: draft.allowDownloads,
-          previousAllowDownloads: roll.allowDownloads,
+          ...(roll.downloadsSupported && {
+            allowDownloads: draft.allowDownloads,
+            previousAllowDownloads: roll.allowDownloads,
+          }),
           showOnProfile: draft.showOnProfile,
           ...(dateEdited && { dateDeveloped: draft.dateDeveloped || null }),
           ...(!draft.isDigital && {
@@ -150,6 +151,7 @@ export function RollSettingsDialog({
         dateDeveloped: updated.dateDeveloped?.slice(0, 10) ?? null,
         coverImage: updated.coverImage,
         showOnProfile: updated.showOnProfile,
+        downloadsSupported: updated.downloadsSupported,
         allowDownloads: updated.allowDownloads,
         filmStock: updated.filmStock,
         filmFormat: updated.filmFormat,
@@ -469,12 +471,13 @@ export function RollSettingsDialog({
                     : "Visible on your profile and in its archives. Anyone with the roll link can view it."
               }
             />
-            <DownloadSwitch
-              checked={draft.allowDownloads}
-              onCheckedChange={(checked) => set("allowDownloads", checked)}
-              disabled={saving}
-              missingOriginals={missingOriginals}
-            />
+            {roll.downloadsSupported && (
+              <DownloadSwitch
+                checked={draft.allowDownloads}
+                onCheckedChange={(checked) => set("allowDownloads", checked)}
+                disabled={saving}
+              />
+            )}
             {error && <p role="alert" className="text-sm text-critical">{error}</p>}
           </fieldset>
         </form>

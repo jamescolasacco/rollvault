@@ -98,6 +98,7 @@ export function RollEditor({
   };
 
   const frameCount = photos.length;
+  const downloadsEnabled = roll.downloadsSupported && roll.allowDownloads;
   const nextOrderIndex =
     photos.reduce((max, photo) => Math.max(max, photo.orderIndex), -1) + 1;
 
@@ -185,7 +186,7 @@ export function RollEditor({
           editor past a phone's width. */}
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
         <div className="lg:sticky lg:top-24 lg:self-start">
-          {roll.allowDownloads && (
+          {downloadsEnabled && (
             <p className="mb-3 text-xs leading-relaxed text-text-muted">
               <span className="font-medium text-text">Downloads are on.</span>{" "}
               Anyone with the link can save new JPGs with their embedded location data.
@@ -219,7 +220,7 @@ export function RollEditor({
 
           <FrameList
             isDigital={roll.isDigital}
-            allowDownloads={roll.allowDownloads}
+            allowDownloads={downloadsEnabled}
             photos={photos}
             onChange={setPhotos}
             onDeleted={(deleted) => {
@@ -244,7 +245,6 @@ export function RollEditor({
           archives={archives}
           uploading={uploading}
           fallbackCover={photos[0]?.thumbUrl ?? photos[0]?.url ?? null}
-          missingOriginals={photos.filter((photo) => !photo.hasOriginal).length}
           onCoverChange={(coverImage) => setRoll((current) => ({ ...current, coverImage }))}
           onSaved={(updated, isPinned) => {
             setRoll(updated);

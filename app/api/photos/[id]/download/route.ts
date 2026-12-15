@@ -16,7 +16,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const { id } = await params;
   // Even a direct, previously copied link must stop working when disabled.
   const photo = await prisma.photo.findUnique({
-    where: { id, roll: { allowDownloads: true } },
+    where: { id, roll: { downloadsSupported: true, allowDownloads: true } },
     select: { originalKey: true, orderIndex: true, roll: { select: { title: true } } },
   });
   if (!photo?.originalKey) return unavailable();

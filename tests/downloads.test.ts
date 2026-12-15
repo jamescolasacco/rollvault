@@ -27,33 +27,32 @@ test("full-resolution JPGs are private until their roll allows downloads", async
   const { prisma } = await import("../lib/prisma");
   try {
     process.chdir(dir);
-    const { processImage, UPLOAD_DIR } = await import("../lib/images");
+    const { UPLOAD_DIR } = await import("../lib/images");
     assert.equal(UPLOAD_DIR, resolve("public/uploads"));
     const { POST: upload } = await import("../app/api/upload/route");
     const { POST: stage } = await import("../app/api/upload/stage/route");
     const { createRollWithPhotos } = await import("../app/actions/roll");
     const { PATCH: save, DELETE: deleteRoll } = await import("../app/api/rolls/[id]/route");
     const { GET } = await import("../app/api/photos/[id]/download/route");
-    const { POST: attach } = await import("../app/api/photos/[id]/original/route");
     const { DELETE: deletePhoto } = await import("../app/api/photos/[id]/route");
     const download = (id: string) => GET(new Request("http://localhost/api/photos/" + id + "/download"), params(id));
     await prisma.user.create({ data: {
       id: userId, username: userId, email: "owner@example.com", password: "stub", emailVerified: true,
     } });
     const roll = await prisma.roll.create({ data: { userId, title: "Dusk", isDigital: true, showPhotoDetails: false } });
-    const patch = (data: object) => save(new Request("http://localhost", {
+    const patch = (data: object, id = roll.id) => save(new Request("http://localhost", {
       method: "PATCH", body: JSON.stringify(data),
-    }), params(roll.id));
+    }), params(id));
     const image = (background: string) => sharp({ create: { width: 3000, height: 500, channels: 3, background } });
     const bytes = await image("teal").withExif({ IFD0: { Artist: "Owner" } }).jpeg().toBuffer();
-    const jpeg = (buffer: Buffer) => new File([new Uint8Array(buffer)], "frame.jpg", { type: "image/jpeg" });
-    const file = jpeg(bytes);
+    const file = new File([new Uint8Array(bytes)], "frame.jpg", { type: "image/jpeg" });
     const originals = () => readdir(".originals").catch(error => {
       if (error.code !== "ENOENT") throw error;
       return [];
     });
 
     await t.test("a saved link respects the current permission on every request", async () => {
+      assert.equal(roll.downloadsSupported, true);
       assert.equal(roll.allowDownloads, false);
       const input = { rollId: roll.id, uploadId: randomUUID(), file };
       const { photo } = await (await upload(request(input))).json();
@@ -95,33 +94,51 @@ test("full-resolution JPGs are private until their roll allows downloads", async
       const fields = { batchId, ready: JSON.stringify(ready), title: "Film", allowDownloads: "true" };
       const result = await createRollWithPhotos(form(fields));
       assert.ok("id" in result && result.id);
+      const created = await prisma.roll.findUniqueOrThrow({ where: { id: result.id } });
+      assert.ok(created.downloadsSupported && created.allowDownloads);
       const [a, b] = await prisma.photo.findMany({ where: { rollId: result.id }, orderBy: { orderIndex: "asc" } });
       assert.deepEqual(Buffer.from(await (await download(a.id)).arrayBuffer()), bytes);
       const info = await sharp(Buffer.from(await (await download(b.id)).arrayBuffer())).metadata();
       assert.deepEqual([info.format, info.width, info.height], ["jpeg", 3000, 500]);
+      // Even an old, previously opted-in roll with a real file must reject saved links.
+      await prisma.roll.update({ where: { id: result.id }, data: { downloadsSupported: false } });
+      assert.equal((await download(a.id)).status, 404);
       assert.ok((await deleteRoll(request({}), params(result.id))).ok);
       assert.deepEqual(await originals(), []);
       assert.equal((await download(a.id)).status, 404);
     });
 
-    await t.test("only the owner can attach a matching original to a legacy frame", async () => {
-      const legacy = await prisma.photo.create({ data: {
-        ...await processImage(bytes), rollId: roll.id, orderIndex: 4, caption: "Sunset", iso: 400,
+    await t.test("older rolls stay editable but cannot opt into downloads", async () => {
+      const { id } = await prisma.roll.create({ data: { userId, title: "Old", downloadsSupported: false } });
+      assert.equal((await patch({ allowDownloads: true }, id)).status, 400);
+      assert.equal((await patch({ downloadsSupported: true, allowDownloads: true }, id)).status, 400);
+      assert.ok((await patch({ title: "Revised" }, id)).ok);
+      const updated = await prisma.roll.findUniqueOrThrow({ where: { id } });
+      assert.equal(updated.title, "Revised");
+      assert.equal(updated.downloadsSupported, false);
+      assert.equal(updated.allowDownloads, false);
+    });
+
+    await t.test("direct and staged uploads to older rolls keep only preview files", async () => {
+      const { id: rollId } = await prisma.roll.create({ data: {
+        userId, title: "Older collection", isDigital: true, downloadsSupported: false,
       } });
-      assert.ok((await patch({ allowDownloads: true })).ok);
-      assert.equal((await download(legacy.id)).status, 404);
-      const add = (source = file) => attach(request({ file: source }), params(legacy.id));
-      userId = "other";
-      assert.equal((await add()).status, 404);
-      userId = "owner";
-      assert.equal((await add(jpeg(await image("red").jpeg().toBuffer()))).status, 400);
+      const batchId = randomUUID();
+      const uploadId = randomUUID();
+      assert.ok((await stage(request({ batchId, uploadId, file }))).ok);
+      for (const req of [request({ rollId, file }), request({ rollId, batchId, uploadId })]) {
+        const response = await upload(req);
+        assert.equal(response.status, 200);
+        const { photo } = await response.json();
+        assert.equal(photo.hasOriginal, false);
+        assert.equal((await download(photo.id)).status, 404);
+      }
+      const photos = await prisma.photo.findMany({ where: { rollId } });
+      assert.equal(photos.length, 2);
+      assert.ok(photos.every(p => p.originalKey === null && p.url && p.displayUrl && p.thumbUrl));
       assert.deepEqual(await originals(), []);
-      assert.ok((await add()).ok);
-      assert.equal((await add()).status, 409);
-      assert.equal((await originals()).length, 1);
-      const updated = await prisma.photo.findUniqueOrThrow({ where: { id: legacy.id } });
-      assert.deepEqual({ ...updated, originalKey: null }, legacy);
-      assert.deepEqual(Buffer.from(await (await download(legacy.id)).arrayBuffer()), bytes);
+      assert.ok((await readdir(UPLOAD_DIR)).every(name => name.endsWith(".webp")));
+      assert.ok(!(await readdir(".staged-uploads", { recursive: true })).some(name => name.endsWith(".jpg")));
     });
   } finally {
     process.chdir(project);

@@ -60,10 +60,11 @@ export default function PrivacyPage() {
           <section>
             <h2>Full-resolution downloads</h2>
             <p>
-              As of December 15, 2026, we keep a separate full-resolution JPG with each
-              new photo so you can enable downloads later. We keep uploaded JPGs
-              unchanged and convert other formats to JPG. You can also add a matching
-              original JPG to an older photo.
+              For new rolls, we keep a separate full-resolution JPG for each photo
+              so you can enable downloads later. We keep uploaded JPGs unchanged
+              and convert other formats to JPG. Rolls created before this feature
+              have no download option. When you add photos to those rolls, we
+              keep only the resized previews.
             </p>
             <p>
               Downloads are off by default. Turning them on lets anyone with a roll or

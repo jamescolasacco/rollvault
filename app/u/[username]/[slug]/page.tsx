@@ -44,6 +44,7 @@ const getRoll = cache(async (username: string, slug: string) => {
       archives: { where: { showOnProfile: false }, select: { id: true }, take: 1 },
       dateDeveloped: true,
       showPhotoDetails: true,
+      downloadsSupported: true,
       allowDownloads: true,
       createdAt: true,
       ...ROLL_METADATA_SELECT,
@@ -60,7 +61,7 @@ const getRoll = cache(async (username: string, slug: string) => {
   const photos = roll.photos.map(({ originalKey, ...photo }) => {
     const { id, url, displayUrl, thumbUrl, width, height, blurDataUrl, caption } = photo;
     const frame = publish ? resolvePhotoCamera(photo) : { id, url, displayUrl, thumbUrl, width, height, blurDataUrl, caption };
-    return roll.allowDownloads && originalKey
+    return roll.downloadsSupported && roll.allowDownloads && originalKey
       ? { ...frame, downloadUrl: `/api/photos/${encodeURIComponent(id)}/download` }
       : frame;
   });

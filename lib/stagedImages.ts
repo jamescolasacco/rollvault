@@ -62,7 +62,7 @@ export async function stageImage(
     const { importCapture } = await import("./importCapture");
     const capture: CapturePatch = await importCapture(buffer).catch(() => ({}));
     signal.throwIfAborted();
-    const image = await processPhoto(buffer, dir);
+    const image = await processPhoto(buffer, { stagingDir: dir });
     await writeFile(join(dir, "metadata"), JSON.stringify({ image, capture }));
     signal.throwIfAborted();
     await rename(join(dir, "metadata"), join(dir, "ready.json"));
@@ -77,6 +77,7 @@ export async function stageImage(
 // Keep it outside public until the caller has authorized the destination.
 export async function claimStagedImage(
   userId: string, batchId: string, uploadId: string, isDigital: boolean,
+  keepOriginal = true,
 ): Promise<(ProcessedPhoto & CapturePatch) | null> {
   const owner = ownerDir(userId);
   const batch = key(batchId);
@@ -90,13 +91,17 @@ export async function claimStagedImage(
     if (Date.now() - ready.mtimeMs >= LIFETIME || await stat(join(owner, batch)).catch(missing)) return null;
     const { image, capture }: { image: ProcessedPhoto; capture: CapturePatch } =
       JSON.parse(await readFile(join(claim, "ready.json"), "utf8"));
-    // A batch staged before downloads shipped has no JPG. A missed claim
-    // makes the existing upload handoff retry from the browser's file.
-    if (!image.originalKey) return null;
     await mkdir(UPLOAD_DIR, { recursive: true });
-    await prepareOriginals();
     const destinations = [image.url, image.displayUrl, image.thumbUrl].map(url => join(UPLOAD_DIR, basename(url)));
-    destinations.push(originalPath(image.originalKey));
+    if (keepOriginal) {
+      // Incomplete batches retry from the browser's file.
+      if (!image.originalKey) return null;
+      await prepareOriginals();
+      destinations.push(originalPath(image.originalKey));
+    } else {
+      // Leave the staged JPG in the claim so cleanup discards it.
+      image.originalKey = null;
+    }
     for (const destination of destinations) {
       const source = join(claim, basename(destination));
       try {

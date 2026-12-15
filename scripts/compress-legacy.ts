@@ -25,15 +25,17 @@ async function removeOriginal(url: string) {
 async function processLegacyImages() {
   const photos = await prisma.photo.findMany({
     where: { originalKey: null },
-    select: { id: true, url: true, rollId: true },
+    select: { id: true, url: true, rollId: true, roll: { select: { downloadsSupported: true } } },
   });
   let photoCount = 0;
-  for (const { id, url, rollId } of photos) {
+  for (const { id, url, rollId, roll } of photos) {
     if (!legacyUpload(url)) continue;
     try {
       // Fresh names avoid collisions between originals like foo.png and
       // foo.jpg. Generate the same derivatives and dimensions as new scans.
-      const processed = await processPhoto(await readFile(join(publicDir, url)));
+      const processed = await processPhoto(await readFile(join(publicDir, url)), {
+        keepOriginal: roll.downloadsSupported,
+      });
       try {
         await prisma.$transaction([
           prisma.photo.update({ where: { id, url, AND: { originalKey: null } }, data: processed }),

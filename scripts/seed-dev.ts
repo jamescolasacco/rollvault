@@ -162,6 +162,7 @@ async function createSeed(
       data: {
         userId: user.id,
         slug: slug(),
+        downloadsSupported: false,
         title: spec.title,
         description: spec.description,
         filmStock: spec.filmStock,

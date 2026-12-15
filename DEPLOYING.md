@@ -24,6 +24,14 @@ once. Skip this on new databases. Check integrity, foreign keys, row counts
 and that existing rolls have downloads off. Regenerate the Prisma client
 before building. Older builds can ignore the new columns.
 
+For an existing database with `Roll.allowDownloads` but without
+`Roll.downloadsSupported`, back up the database and images, stop the app and run
+`npx --no-install prisma db execute --schema prisma/schema.prisma --file prisma/new-roll-downloads.sql`
+once. This marks every roll present at cutover as ineligible, turns off any
+existing download links and leaves photos and files intact. Check that existing
+rolls have both flags off. New rolls support downloads by default and still
+require an explicit opt-in to share files. Skip this step on new databases.
+
 ## Automatic export date upgrade
 
 If `PRAGMA table_info("Roll")` shows no `autoExportBatchId` column, back up the

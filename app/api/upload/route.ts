@@ -74,7 +74,7 @@ export async function POST(req: Request) {
     const userId = session.user.id;
     const roll = await prisma.roll.findUnique({
       where: { id: rollId, userId },
-      select: { isDigital: true, user: { select: { tier: true, emailVerified: true } } },
+      select: { isDigital: true, downloadsSupported: true, user: { select: { tier: true, emailVerified: true } } },
     });
 
     if (!roll) {
@@ -99,12 +99,12 @@ export async function POST(req: Request) {
       try {
         const buffer = Buffer.from(await source.arrayBuffer());
         const capture = roll.isDigital ? await importCapture(buffer).catch(() => ({})) : {};
-        processed = { ...await processPhoto(buffer), ...capture };
+        processed = { ...await processPhoto(buffer, { keepOriginal: roll.downloadsSupported }), ...capture };
       } catch {
         return imageReadError(source);
       }
     } else {
-      processed = await claimStagedImage(userId, source.batchId, source.uploadId, roll.isDigital);
+      processed = await claimStagedImage(userId, source.batchId, source.uploadId, roll.isDigital, roll.downloadsSupported);
       if (!processed) {
         return NextResponse.json({ error: "Temporary upload expired." }, { status: 410 });
       }

@@ -71,10 +71,14 @@ export async function processImage(
 
 // Covers and avatars never need a downloadable file. For frames, store the
 // original separately and keep only the display copies in public/uploads.
-export type ProcessedPhoto = ProcessedImage & { originalKey: string };
+export type ProcessedPhoto = ProcessedImage & { originalKey: string | null };
 
-export async function processPhoto(buffer: Buffer, stagingDir?: string): Promise<ProcessedPhoto> {
+export async function processPhoto(
+  buffer: Buffer,
+  { stagingDir, keepOriginal = true }: { stagingDir?: string; keepOriginal?: boolean } = {},
+): Promise<ProcessedPhoto> {
   const image = await processImage(buffer, stagingDir);
+  if (!keepOriginal) return { ...image, originalKey: null };
   try {
     return { ...image, originalKey: await saveOriginal(buffer, stagingDir) };
   } catch (error) {

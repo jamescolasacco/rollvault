@@ -39,6 +39,8 @@ model Roll {
   description   String?
   coverImage    String?
   showOnProfile Boolean  @default(true)
+  /// Fixed at creation. Pre-download rolls only store gallery previews.
+  downloadsSupported Boolean @default(true)
   allowDownloads Boolean @default(false)
   pinOrder      Int?
   userId        String

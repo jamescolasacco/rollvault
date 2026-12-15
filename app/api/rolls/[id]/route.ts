@@ -36,10 +36,13 @@ export async function PATCH(
     return await prisma.$transaction(async (tx) => {
       const roll = await tx.roll.findUnique({
         where: { id, userId },
-        select: { isDigital: true, showPhotoDetails: true, showOnProfile: true, allowDownloads: true, archives: { select: { id: true } } },
+        select: { isDigital: true, showPhotoDetails: true, showOnProfile: true, downloadsSupported: true, allowDownloads: true, archives: { select: { id: true } } },
       });
       if (!roll) {
         return NextResponse.json({ error: "Not found" }, { status: 404 });
+      }
+      if (data.allowDownloads && !roll.downloadsSupported) {
+        return NextResponse.json({ error: "Downloads are only available for new rolls." }, { status: 400 });
       }
       if (body.previousAllowDownloads !== undefined && body.previousAllowDownloads !== roll.allowDownloads) {
         return NextResponse.json({ error: "Downloads changed elsewhere. Refresh this roll and try again." }, { status: 409 });

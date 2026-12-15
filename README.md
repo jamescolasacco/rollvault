@@ -36,16 +36,16 @@ full or the selection expires, the editor can upload from the original files.
 
 ## Full-resolution downloads
 
-Downloads start off for every roll. Turn on **Allow downloads** when creating
+Downloads are off by default on new rolls. Turn on **Allow downloads** when creating
 a roll or in **Roll details**. Anyone with the link can open a frame and use
 the download button. Turning downloads off also blocks previously copied
 download links. Viewers can still save the gallery previews.
 
-New JPG uploads retain their original bytes, including any GPS or other
+On new rolls, JPG uploads retain their original bytes, including any GPS or other
 embedded metadata, even if details are hidden in the gallery. Other image
-formats get a full-resolution JPG conversion. Older frames may have only
-resized WebP copies. With downloads enabled, choose **Add original JPG** on
-the matching frame in the editor. This keeps the caption, edits and order.
+formats get a full-resolution JPG conversion. Rolls created before this feature
+have no download option. Adding photos to those rolls saves only WebP previews,
+and changing dates or replacing all the photos does not change eligibility.
 
 ## Digital collections
 
