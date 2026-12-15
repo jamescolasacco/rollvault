@@ -10,6 +10,9 @@ const nextConfig: NextConfig = {
     ] }];
   },
   images: {
+    // Only immutable display assets belong in the long-lived image cache.
+    // Downloads must always pass through the live roll permission check.
+    localPatterns: [{ pathname: "/uploads/**" }, { pathname: "/demo/**" }],
     // Uploads are served from the local disk via app/uploads/[filename], so
     // the default loader handles them. These sizes are tuned to the three
     // derivatives written at upload time plus the strip/lightbox breakpoints.

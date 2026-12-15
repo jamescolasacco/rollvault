@@ -19,7 +19,7 @@ export default function PrivacyPage() {
       <main className="mx-auto max-w-2xl px-5 pt-10 pb-20 sm:px-8 sm:pt-16">
         <h1 className="font-serif text-4xl tracking-tight sm:text-5xl">Privacy policy</h1>
         <p className="mt-3 text-sm text-text-muted">
-          Effective <time dateTime="2026-12-14">December 14, 2026</time>
+          Effective <time dateTime="2026-12-15">December 15, 2026</time>
         </p>
         <p className="mt-8 text-lg leading-relaxed">
           Your RollVault profile is public. Rolls and archives appear there by default.
@@ -53,8 +53,29 @@ export default function PrivacyPage() {
               RollVault creates resized images and thumbnails for display. It reads
               embedded photo information (EXIF) to fill in digital camera, lens,
               sensor, exposure, focal length and capture date details. It strips
-              embedded GPS coordinates from the images it serves. The photos and
+              embedded GPS coordinates from gallery previews. The photos and
               captions themselves can still reveal locations.
+            </p>
+          </section>
+          <section>
+            <h2>Full-resolution downloads</h2>
+            <p>
+              As of December 15, 2026, we keep a separate full-resolution JPG with each
+              new photo so you can enable downloads later. We keep uploaded JPGs
+              unchanged and convert other formats to JPG. You can also add a matching
+              original JPG to an older photo.
+            </p>
+            <p>
+              Downloads are off by default. Turning them on lets anyone with a roll or
+              download link save these files, including on unlisted rolls. Original
+              JPGs can contain GPS coordinates, dates, camera serial numbers and other
+              embedded data, even when gallery details are hidden or edited. Remove
+              sensitive information from the file before uploading.
+            </p>
+            <p>
+              Turning downloads off blocks new requests for the full-resolution files.
+              People can still save gallery previews and keep copies they already have.
+              Deleting a photo also removes its full-resolution file from the active site.
             </p>
           </section>
           <section>

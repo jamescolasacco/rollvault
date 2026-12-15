@@ -97,7 +97,7 @@ export function CommandPalette({
                     className="w-full border-b border-line bg-transparent px-4 py-3.5 text-base sm:text-sm text-text outline-none placeholder:text-text-faint"
                   />
 
-                  <Command.List className="max-h-[min(60dvh,28rem)] overflow-y-auto overscroll-contain p-2">
+                  <Command.List className="popup-scroll max-h-[min(60dvh,28rem)] p-2">
                     <Command.Empty className="px-3 py-8 text-center text-sm text-text-faint">
                       Nothing matches that.
                     </Command.Empty>

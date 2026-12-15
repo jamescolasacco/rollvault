@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { deleteUnusedImages } from "@/lib/deletePhotos";
+import { removeOriginal } from "@/lib/originals";
 import { parseRollDetails } from "@/lib/rollDetails";
 import { normalizePins } from "@/lib/rollPins";
 
@@ -35,10 +36,13 @@ export async function PATCH(
     return await prisma.$transaction(async (tx) => {
       const roll = await tx.roll.findUnique({
         where: { id, userId },
-        select: { isDigital: true, showPhotoDetails: true, showOnProfile: true, archives: { select: { id: true } } },
+        select: { isDigital: true, showPhotoDetails: true, showOnProfile: true, allowDownloads: true, archives: { select: { id: true } } },
       });
       if (!roll) {
         return NextResponse.json({ error: "Not found" }, { status: 404 });
+      }
+      if (body.previousAllowDownloads !== undefined && body.previousAllowDownloads !== roll.allowDownloads) {
+        return NextResponse.json({ error: "Downloads changed elsewhere. Refresh this roll and try again." }, { status: 409 });
       }
       if (body.previousShowPhotoDetails !== undefined && body.previousShowPhotoDetails !== roll.showPhotoDetails) {
         return NextResponse.json({ error: "Photo visibility changed elsewhere. Refresh and try again." }, { status: 409 });
@@ -124,7 +128,7 @@ export async function DELETE(
         select: {
           pinOrder: true,
           coverImage: true,
-          photos: { select: { url: true } },
+          photos: { select: { url: true, originalKey: true } },
         },
       });
       if (!current) return null;
@@ -138,6 +142,7 @@ export async function DELETE(
     }
 
     await deleteUnusedImages([...roll.photos.map((photo) => photo.url), roll.coverImage]);
+    await Promise.all(roll.photos.map(photo => removeOriginal(photo.originalKey)));
 
     return new NextResponse(null, { status: 204 });
   } catch (error) {

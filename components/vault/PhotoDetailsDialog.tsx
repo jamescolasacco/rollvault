@@ -239,7 +239,7 @@ export function PhotoDetailsDialog({
                 Clearing {cleared.map((key) => labels[key]).join(", ")}{bulk && ` on ${photos.length} photos`}
               </p>
             )}
-            <div className="flex items-center justify-end gap-1">
+            <div className="flex flex-wrap items-center justify-end gap-1">
               <Button type="button" variant="ghost" onMouseDown={holdFieldFocus} onClick={dismiss} disabled={saving} className="h-11 px-3">Cancel</Button>
               <Button type="submit" variant="primary" onMouseDown={holdFieldFocus} loading={saving} disabled={!dirty} className="h-11 px-3">
                 {saving ? "Saving…" : bulk ? `Apply to ${photos.length} photos` : "Save changes"}

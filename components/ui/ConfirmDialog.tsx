@@ -86,7 +86,7 @@ export function ConfirmDialog({
                 className={cn(
                   "fixed left-1/2 top-1/2 z-[111] w-[calc(100vw-2rem)] max-w-md",
                   "-translate-x-1/2 -translate-y-1/2",
-                  "max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface-overlay p-4 [overflow-wrap:anywhere] shadow-elev-4 sm:p-6"
+                  "popup-scroll max-h-[calc(100dvh-2rem)] rounded-xl border border-line bg-surface-overlay p-4 [overflow-wrap:anywhere] shadow-elev-4 sm:p-6"
                 )}
               >
                 <div className="flex gap-4">

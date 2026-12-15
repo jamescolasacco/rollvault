@@ -291,7 +291,6 @@ export default function ProfileEditor({
                   disabled={savingProfile}
                   maxLength={BIO_LIMIT}
                   onChange={(e) => setBio(e.target.value)}
-                  placeholder="Photographer based in…"
                 />
               )}
             </Field>

@@ -9,11 +9,11 @@ import {
   type DraggableProvidedDragHandleProps,
 } from "@hello-pangea/dnd";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowDown, ArrowUp, Camera, Check, GripVertical, Images, Pencil, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Camera, Check, Download, GripVertical, Images, Loader2, Pencil, Trash2, Upload } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { imageSrc } from "@/lib/imageUrl";
 import { captureLine } from "@/lib/photoCapture";
-import { MAX_BULK_DELETE } from "@/lib/uploadLimits";
+import { MAX_BULK_DELETE, validateUploadFile } from "@/lib/uploadLimits";
 import { transition } from "@/lib/motion";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/primitives";
@@ -26,17 +26,20 @@ import { PhotoDetailsDialog } from "./PhotoDetailsDialog";
 
 export interface EditorPhoto extends GalleryPhoto {
   orderIndex: number;
+  hasOriginal: boolean;
 }
 
 export function FrameList({
   photos,
   isDigital,
+  allowDownloads,
   onChange,
   onDeleted,
   reorderLocked = false,
 }: {
   photos: EditorPhoto[];
   isDigital: boolean;
+  allowDownloads: boolean;
   onChange: React.Dispatch<React.SetStateAction<EditorPhoto[]>>;
   onDeleted: (photos: EditorPhoto[]) => void;
   /**
@@ -274,6 +277,9 @@ export function FrameList({
                     >
                       <FrameRow
                         photo={photo}
+                        onOriginalAdded={allowDownloads ? () => {
+                          onChange(current => current.map(p => p.id === photo.id ? { ...p, hasOriginal: true } : p));
+                        } : undefined}
                         index={index}
                         dragging={snapshot.isDragging}
                         selected={selected.has(photo.id)}
@@ -333,6 +339,7 @@ function FrameRow({
   moveUp,
   moveDown,
   onCaptionSaved,
+  onOriginalAdded,
   onEditDetails,
   onDelete,
 }: {
@@ -345,6 +352,7 @@ function FrameRow({
   moveDown?: () => void;
   dragHandleProps: DraggableProvidedDragHandleProps | null | undefined;
   onCaptionSaved: (caption: string | null) => void;
+  onOriginalAdded?: () => void;
   onEditDetails?: () => void;
   onDelete?: () => void;
 }) {
@@ -355,7 +363,7 @@ function FrameRow({
     <div
       className={cn(
         "flex items-center gap-2 rounded-lg border p-2 transition-colors duration-(--dur-fast) sm:gap-3",
-        onEditDetails && "flex-wrap gap-y-1 pb-0 sm:gap-y-1",
+        (onEditDetails || onOriginalAdded) && "flex-wrap gap-y-1 pb-0",
         selected
           ? "border-accent-line bg-accent-soft"
           : "border-line bg-surface-raised hover:border-line-strong",
@@ -451,19 +459,75 @@ function FrameRow({
           <Trash2 className="h-4 w-4" />
         </button>
       </Tooltip>
-      {onEditDetails && (
-        <button
-          type="button"
-          aria-haspopup="dialog"
-          aria-label={`Edit details for frame ${index + 1}`}
-          onClick={onEditDetails}
-          className="flex min-h-11 min-w-0 basis-full items-center gap-2 rounded-md px-1 text-left text-xs text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
-        >
-          <Camera size={15} className="shrink-0 text-text-faint" />
-          <span className="flex-1 truncate">{details || "No photo details"}</span>
-          <span className="shrink-0 font-medium text-text">Edit details</span>
-        </button>
+      {(onEditDetails || onOriginalAdded) && (
+        <div className="flex min-w-0 basis-full items-center gap-2">
+          {onEditDetails && (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-label={`Edit details for frame ${index + 1}`}
+              onClick={onEditDetails}
+              className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-left text-xs text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
+            >
+              <Camera size={15} className="shrink-0 text-text-faint" />
+              <span className="min-w-0 flex-1 truncate">{details || "No photo details"}</span>
+              <span className="shrink-0 font-medium text-text">Edit details</span>
+            </button>
+          )}
+          {onOriginalAdded && (
+            <FrameOriginal photo={photo} frame={index + 1} onAdded={onOriginalAdded} />
+          )}
+        </div>
       )}
     </div>
+  );
+}
+
+function FrameOriginal({ photo, frame, onAdded }: { photo: EditorPhoto; frame: number; onAdded: () => void }) {
+  const input = React.useRef<HTMLInputElement>(null);
+  const [saving, setSaving] = React.useState(false);
+  const style = "ml-auto inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md px-1 text-xs font-medium text-text-muted hover:bg-surface-hover hover:text-text";
+  if (photo.hasOriginal) {
+    return (
+      <a href={`/api/photos/${encodeURIComponent(photo.id)}/download`} download className={style}
+        aria-label={`Download full-resolution JPG for frame ${frame}`}>
+        <Download aria-hidden size={15} /> JPG
+      </a>
+    );
+  }
+
+  async function attach(file: File) {
+    const error = validateUploadFile(file);
+    if (error) return toast.error(error);
+    const form = new FormData();
+    form.append("file", file);
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/photos/${encodeURIComponent(photo.id)}/original`, { method: "POST", body: form });
+      const data = await response.json();
+      if (!response.ok || !data.hasOriginal) throw new Error(data.error || "Couldn’t add the original JPG.");
+      onAdded();
+      toast.success("Original JPG added.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn’t add the original JPG.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <input type="file" accept="image/jpeg" hidden ref={input}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) void attach(file);
+        }} />
+      <button type="button" disabled={saving} aria-label={`Add original JPG for frame ${frame}`}
+        className={style} onClick={() => input.current?.click()}>
+        {saving ? <Loader2 size={15} className="animate-spin" /> : <Upload aria-hidden size={15} />}
+        {saving ? "Adding…" : "Add original JPG"}
+      </button>
+    </>
   );
 }

@@ -44,11 +44,12 @@ const getRoll = cache(async (username: string, slug: string) => {
       archives: { where: { showOnProfile: false }, select: { id: true }, take: 1 },
       dateDeveloped: true,
       showPhotoDetails: true,
+      allowDownloads: true,
       createdAt: true,
       ...ROLL_METADATA_SELECT,
       photos: {
         orderBy: [{ orderIndex: "asc" }, { createdAt: "asc" }],
-        select: { ...PHOTO_FIELDS, ...PHOTO_CAPTURE_SELECT },
+        select: { ...PHOTO_FIELDS, ...PHOTO_CAPTURE_SELECT, originalKey: true },
       },
     },
   });
@@ -56,13 +57,15 @@ const getRoll = cache(async (username: string, slug: string) => {
   const publish = roll.isDigital && roll.showPhotoDetails;
   // Strip private settings before passing props to any client component.
   // Hiding an info button alone would leave those tags in the page payload.
-  const published = publish ? roll.photos.map(resolvePhotoCamera) : [];
-  const photos = publish ? published : roll.photos.map(
-    ({ id, url, displayUrl, thumbUrl, width, height, blurDataUrl, caption }) =>
-      ({ id, url, displayUrl, thumbUrl, width, height, blurDataUrl, caption })
-  );
+  const photos = roll.photos.map(({ originalKey, ...photo }) => {
+    const { id, url, displayUrl, thumbUrl, width, height, blurDataUrl, caption } = photo;
+    const frame = publish ? resolvePhotoCamera(photo) : { id, url, displayUrl, thumbUrl, width, height, blurDataUrl, caption };
+    return roll.allowDownloads && originalKey
+      ? { ...frame, downloadUrl: `/api/photos/${encodeURIComponent(id)}/download` }
+      : frame;
+  });
   if (!roll.isDigital) return { ...roll, isDigital: false as const, photos, dateTaken: null };
-  const summary = collectionDetails(published);
+  const summary = collectionDetails(publish ? roll.photos : []);
   return { ...roll, ...summary, iso: null, photos };
 });
 

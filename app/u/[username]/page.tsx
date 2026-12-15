@@ -61,7 +61,7 @@ export async function generateMetadata({
 
   if (!user) return { title: "Photographer not found" };
 
-  const description = user.bio || `Photography by @${user.username}.`;
+  const description = user.bio?.trim() || undefined;
 
   return {
     title: `@${user.username}`,
@@ -130,13 +130,11 @@ export default async function PublicProfilePage({
             @{user.username}
           </h1>
 
-          <p className="mt-3 max-w-full whitespace-pre-line [overflow-wrap:anywhere] sm:max-w-md text-pretty text-[15px] leading-relaxed text-text-muted">
-            {user.bio || (
-              <span className="font-serif italic text-text-faint">
-                Photographer
-              </span>
-            )}
-          </p>
+          {user.bio?.trim() && (
+            <p className="mt-3 max-w-full whitespace-pre-line [overflow-wrap:anywhere] sm:max-w-md text-pretty text-[15px] leading-relaxed text-text-muted">
+              {user.bio}
+            </p>
+          )}
           {links.length > 0 && (
             <nav aria-label="Profile links" className="mt-3 flex max-w-full flex-wrap justify-center gap-1.5">
               {profileLinkItems(links).map(({ href, label, description }) => (

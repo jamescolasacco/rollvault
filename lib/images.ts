@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import { removeOriginal, saveOriginal } from "./originals";
 import { mkdir, realpath, unlink } from "fs/promises";
 import { basename, dirname, join, normalize, sep } from "path";
 import { randomUUID } from "crypto";
@@ -66,6 +67,25 @@ export async function processImage(
     await Promise.allSettled(Object.values(names).map(name => unlink(join(dir, name))));
     throw error;
   }
+}
+
+// Covers and avatars never need a downloadable file. For frames, store the
+// original separately and keep only the display copies in public/uploads.
+export type ProcessedPhoto = ProcessedImage & { originalKey: string };
+
+export async function processPhoto(buffer: Buffer, stagingDir?: string): Promise<ProcessedPhoto> {
+  const image = await processImage(buffer, stagingDir);
+  try {
+    return { ...image, originalKey: await saveOriginal(buffer, stagingDir) };
+  } catch (error) {
+    // The staging caller discards its entire directory on error.
+    if (!stagingDir) await deleteImageFiles(image.url);
+    throw error;
+  }
+}
+
+export async function discardPhoto(photo: ProcessedPhoto) {
+  await Promise.all([deleteImageFiles(photo.url), removeOriginal(photo.originalKey)]);
 }
 
 async function renderDerivatives(

@@ -1,5 +1,6 @@
 import { deleteImageFiles, derivativePaths } from "./images";
 import { prisma } from "./prisma";
+import { removeOriginal } from "./originals";
 
 /**
  * Single and bulk deletion share an all-or-nothing ownership check. Keep a
@@ -9,7 +10,7 @@ export async function deletePhotos(userId: string, ids: string[]) {
   const photos = await prisma.$transaction(async (tx) => {
     const owned = await tx.photo.findMany({
       where: { id: { in: ids }, roll: { userId } },
-      select: { url: true, thumbUrl: true, displayUrl: true, rollId: true },
+      select: { url: true, thumbUrl: true, displayUrl: true, rollId: true, originalKey: true },
     });
     if (owned.length !== ids.length) return null;
 
@@ -29,6 +30,7 @@ export async function deletePhotos(userId: string, ids: string[]) {
     return owned;
   });
   if (!photos) return null;
+  await Promise.all(photos.map(photo => removeOriginal(photo.originalKey)));
   await deleteUnusedImages(photos.map((photo) => photo.url));
   return photos.length;
 }

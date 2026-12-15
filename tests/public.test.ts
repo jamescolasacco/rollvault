@@ -31,6 +31,14 @@ test("profile, archive links and roll previews agree on what is listed", async (
     const rolls = { connect: { id: member.id } };
     const listed = await prisma.archive.create({ data: { userId, title: "Published", rolls } });
     const markup = await profileMarkup();
+    assert.doesNotMatch(markup, />Photographer</);
+    for (const bio of ["   ", "Film and digital"]) {
+      await prisma.user.update({ where: { id: userId }, data: { bio } });
+      const html = await profileMarkup();
+      assert.equal(html.includes("whitespace-pre-line"), Boolean(bio.trim()));
+      assert.equal((await profile.generateMetadata(profileProps)).description, bio.trim() || undefined);
+      if (bio.trim()) assert.ok(html.includes(bio));
+    }
     assert.equal(markup.split(path).length - 1, 1, "one pinned card, no duplicate");
     assert.ok(markup.includes(`/u/${username}/a/${listed.id}`), "the archive link survives pinning");
     assert.ok((await archiveMarkup(listed.id)).includes(path));

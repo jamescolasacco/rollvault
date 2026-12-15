@@ -12,7 +12,7 @@ const fields = {
   lab: 80,
 } as const;
 
-type EditableFields = Pick<Roll, keyof typeof fields | "iso" | "dateDeveloped" | "dateTaken" | "isDigital" | "showOnProfile" | "showPhotoDetails">;
+type EditableFields = Pick<Roll, keyof typeof fields | "iso" | "dateDeveloped" | "dateTaken" | "isDigital" | "showOnProfile" | "showPhotoDetails" | "allowDownloads">;
 type RollPatch =
   | { error: string }
   | { data: Partial<EditableFields>; archiveIds?: string[] };
@@ -30,6 +30,7 @@ export function parseNewRoll(form: FormData):
     title: digital === "true" && (titleInput === null || (typeof titleInput === "string" && !titleInput.trim()))
       ? "Untitled collection" : titleInput,
     showPhotoDetails: form.get("showPhotoDetails") !== "false",
+    allowDownloads: form.get("allowDownloads") === "true",
     description: form.get("description"),
     filmStock: form.get("filmStock"),
     filmFormat: form.get("filmFormat"),
@@ -80,6 +81,11 @@ export function parseRollDetails(body: unknown): RollPatch {
   if (input.showOnProfile !== undefined) {
     if (typeof input.showOnProfile !== "boolean") return { error: "Invalid visibility setting." };
     data.showOnProfile = input.showOnProfile;
+  }
+
+  if (input.allowDownloads !== undefined) {
+    if (typeof input.allowDownloads !== "boolean") return { error: "Invalid download setting." };
+    data.allowDownloads = input.allowDownloads;
   }
 
   if (input.iso !== undefined) {

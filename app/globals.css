@@ -395,6 +395,16 @@ body:has([data-surface="gallery"]) .film-grain {
   text-wrap: pretty;
 }
 
+/* A vertical overflow setting alone makes the horizontal axis auto too.
+   Apply this to each scrolling panel, including lists inside a dialog. */
+.popup-scroll {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-x: none;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y pinch-zoom;
+}
+
 /* Horizontal scroll surfaces (filmstrips) — keeps momentum on iOS while
    preventing the browser's back-swipe from hijacking a lateral drag. */
 .strip-scroll {

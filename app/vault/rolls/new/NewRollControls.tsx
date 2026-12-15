@@ -9,6 +9,7 @@ import { createRollWithPhotos, createRoll } from "@/app/actions/roll";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Textarea } from "@/components/ui/Field";
 import { SwitchField } from "@/components/ui/Switch";
+import { DownloadSwitch } from "@/components/vault/DownloadSwitch";
 import { RollMetadataFields, type RollMetadata } from "@/components/vault/RollMetadataFields";
 
 export function NewRollControls() {
@@ -45,6 +46,7 @@ export function NewRollControls() {
     filmStock: null, filmFormat: null, frameSize: null, iso: null, camera: null, lens: null, lab: null, dateDeveloped: null,
   });
   const [listed, setListed] = useState(true);
+  const [allowDownloads, setAllowDownloads] = useState(false);
   const digital = details.isDigital;
   const [error, action, pending] = useActionState(async (previous: string | null, data: FormData) => {
     // The preview can still be changing. Let the server use saved photos,
@@ -120,6 +122,12 @@ export function NewRollControls() {
             ? "Visible on your profile as soon as you create it."
             : "Unlisted. Anyone with the roll link can still view it."
         }
+      />
+      <input type="hidden" name="allowDownloads" value={String(allowDownloads)} />
+      <DownloadSwitch
+        checked={allowDownloads}
+        onCheckedChange={setAllowDownloads}
+        disabled={pending}
       />
       {error && <p role="alert" className="text-sm text-critical">{error}</p>}
       <Button type="submit" variant="primary" size="lg" loading={pending} block>

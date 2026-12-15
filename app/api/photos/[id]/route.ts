@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { editorPhoto } from "@/lib/originals";
 import { deletePhotos } from "@/lib/deletePhotos";
 
 export async function PATCH(
@@ -32,7 +33,7 @@ export async function PATCH(
     });
     if (!photo) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-    return NextResponse.json({ photo });
+    return NextResponse.json({ photo: editorPhoto(photo) });
   } catch (error) {
     console.error("Photo update error", error);
     return NextResponse.json({ error: "Update failed" }, { status: 500 });

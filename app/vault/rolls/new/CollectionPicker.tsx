@@ -55,7 +55,7 @@ export function CollectionPicker({ count, ready, digital, onChange, disabled }: 
       </div>
       <p className="text-xs leading-relaxed text-text-muted">
         {digital
-          ? "Photos upload privately as you fill this out. Camera settings and dates are imported automatically. GPS data is discarded."
+          ? "Photos upload privately as you fill this out. Camera settings and dates are imported automatically. Gallery previews exclude GPS data."
           : "Scans upload privately as you fill this out. You can also add them later."}
       </p>
     </div>

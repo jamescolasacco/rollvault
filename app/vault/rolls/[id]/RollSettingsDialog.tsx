@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, Input, Label, Textarea } from "@/components/ui/Field";
 import { RollMetadataFields, type RollMetadata } from "@/components/vault/RollMetadataFields";
+import { DownloadSwitch } from "@/components/vault/DownloadSwitch";
 import { SwitchField } from "@/components/ui/Switch";
 import { toast } from "@/components/ui/Toast";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -20,6 +21,7 @@ export interface RollSettings extends RollMetadata {
   description: string | null;
   coverImage: string | null;
   showOnProfile: boolean;
+  allowDownloads: boolean;
   archiveIds: string[];
 }
 
@@ -35,6 +37,7 @@ export function RollSettingsDialog({
   roll,
   archives,
   fallbackCover,
+  missingOriginals,
   uploading,
   onCoverChange,
   onSaved,
@@ -44,6 +47,7 @@ export function RollSettingsDialog({
   roll: RollSettings;
   archives: ArchiveOption[];
   fallbackCover: string | null;
+  missingOriginals: number;
   uploading: boolean;
   onCoverChange: (url: string | null) => void;
   onSaved: (roll: RollSettings, pinned: boolean) => void;
@@ -107,6 +111,8 @@ export function RollSettingsDialog({
           previousIsDigital: roll.isDigital,
           showPhotoDetails: draft.showPhotoDetails,
           previousShowPhotoDetails: roll.showPhotoDetails,
+          allowDownloads: draft.allowDownloads,
+          previousAllowDownloads: roll.allowDownloads,
           showOnProfile: draft.showOnProfile,
           ...(dateEdited && { dateDeveloped: draft.dateDeveloped || null }),
           ...(!draft.isDigital && {
@@ -144,6 +150,7 @@ export function RollSettingsDialog({
         dateDeveloped: updated.dateDeveloped?.slice(0, 10) ?? null,
         coverImage: updated.coverImage,
         showOnProfile: updated.showOnProfile,
+        allowDownloads: updated.allowDownloads,
         filmStock: updated.filmStock,
         filmFormat: updated.filmFormat,
         frameSize: updated.frameSize,
@@ -461,6 +468,12 @@ export function RollSettingsDialog({
                     ? `“${lockingArchive.title}” is unlisted. This roll stays off your profile and public archives until all its archives are public. Direct links still work.`
                     : "Visible on your profile and in its archives. Anyone with the roll link can view it."
               }
+            />
+            <DownloadSwitch
+              checked={draft.allowDownloads}
+              onCheckedChange={(checked) => set("allowDownloads", checked)}
+              disabled={saving}
+              missingOriginals={missingOriginals}
             />
             {error && <p role="alert" className="text-sm text-critical">{error}</p>}
           </fieldset>

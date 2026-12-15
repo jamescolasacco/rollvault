@@ -53,10 +53,11 @@ export function Select({
           sideOffset={6}
           className={cn(
             "rv-popper z-[120] min-w-[var(--radix-select-trigger-width)] overflow-hidden",
+            "max-h-[var(--radix-select-content-available-height)] max-w-[var(--radix-select-content-available-width)] [overflow-wrap:anywhere]",
             "rounded-lg border border-line bg-surface-overlay p-1 shadow-elev-3"
           )}
         >
-          <SelectPrimitive.Viewport>
+          <SelectPrimitive.Viewport className="popup-scroll">
             {options.map((option) => (
               <SelectPrimitive.Item
                 key={option.value}

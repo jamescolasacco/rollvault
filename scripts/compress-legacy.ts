@@ -2,7 +2,7 @@ import { PrismaClient } from "@prisma/client";
 import { readFile, unlink, readdir, writeFile } from "fs/promises";
 import { join } from "path";
 import sharp from "sharp";
-import { deleteImageFiles, processImage } from "../lib/images";
+import { deleteImageFiles, processImage, processPhoto, discardPhoto } from "../lib/images";
 
 const prisma = new PrismaClient();
 const publicDir = join(process.cwd(), "public");
@@ -24,6 +24,7 @@ async function removeOriginal(url: string) {
 
 async function processLegacyImages() {
   const photos = await prisma.photo.findMany({
+    where: { originalKey: null },
     select: { id: true, url: true, rollId: true },
   });
   let photoCount = 0;
@@ -32,17 +33,17 @@ async function processLegacyImages() {
     try {
       // Fresh names avoid collisions between originals like foo.png and
       // foo.jpg. Generate the same derivatives and dimensions as new scans.
-      const processed = await processImage(await readFile(join(publicDir, url)));
+      const processed = await processPhoto(await readFile(join(publicDir, url)));
       try {
         await prisma.$transaction([
-          prisma.photo.update({ where: { id, url }, data: processed }),
+          prisma.photo.update({ where: { id, url, AND: { originalKey: null } }, data: processed }),
           prisma.roll.updateMany({
             where: { id: rollId, coverImage: url },
             data: { coverImage: processed.url },
           }),
         ]);
       } catch (error) {
-        await deleteImageFiles(processed.url);
+        await discardPhoto(processed);
         throw error;
       }
       photoCount++;

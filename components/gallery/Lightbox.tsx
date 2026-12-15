@@ -5,7 +5,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 import { AnimatePresence, motion, useMotionValue } from "framer-motion";
 import Image, { getImageProps } from "next/image";
-import { ChevronLeft, ChevronRight, Info, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Info, X, ZoomIn, ZoomOut } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { imageSrc } from "@/lib/imageUrl";
 import { fastTransition, softSpring } from "@/lib/motion";
@@ -211,7 +211,8 @@ export function Lightbox({
                     <span className="text-white/55"> / {String(photos.length).padStart(2, "0")}</span>
                   </span>
 
-                  <div className="flex items-center gap-1 max-[360px]:gap-0">
+                  <div className="flex min-w-0 items-center gap-1 max-[400px]:gap-0">
+                    <PhotoDownload photo={photo} />
                     {hasDetails && (
                       <button
                         type="button"
@@ -319,7 +320,7 @@ export function Lightbox({
                 <div
                   key={hasDetails && showDetails ? photo.id : "caption"}
                   className={cn(
-                    "relative z-10 min-h-12 shrink-0 overflow-y-auto overscroll-contain px-6 py-3 text-center [overflow-wrap:anywhere] sm:min-h-16",
+                    "popup-scroll relative z-10 min-h-12 shrink-0 px-6 py-3 text-center [overflow-wrap:anywhere] sm:min-h-16",
                     hasDetails && showDetails ? "max-h-[36dvh]" : "max-h-[25dvh]"
                   )}
                 >
@@ -369,6 +370,23 @@ export function Lightbox({
         )}
       </AnimatePresence>
     </DialogPrimitive.Root>
+  );
+}
+
+export function PhotoDownload({ photo }: { photo: GalleryPhoto }) {
+  if (!photo.downloadUrl) return null;
+
+  // A native link leaves the filename to the server and never prefetches a full JPG.
+  return (
+    <a
+      href={photo.downloadUrl}
+      download
+      aria-label="Download full-resolution JPG"
+      title="Download full-resolution JPG"
+      className="grid size-11 place-items-center rounded-md text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+    >
+      <Download className="size-4" aria-hidden />
+    </a>
   );
 }
 

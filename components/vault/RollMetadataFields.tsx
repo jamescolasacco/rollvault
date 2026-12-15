@@ -92,7 +92,7 @@ export function RollMetadataFields({
             label="Show photo details in gallery"
             description={value.showPhotoDetails
               ? "Viewers can see each photo’s equipment, settings and date."
-              : "Only you can see photo details in your vault."}
+              : "Camera settings and capture dates are hidden in the gallery."}
             checked={value.showPhotoDetails}
             disabled={disabled}
             onCheckedChange={(showPhotoDetails) => onChange({ showPhotoDetails })}

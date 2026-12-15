@@ -4,7 +4,8 @@ import { claimStagedImage } from "@/lib/stagedImages";
 import { AWAITING_FIRST_BATCH, FREE_TIER_PHOTO_LIMIT, MAX_ORDER_INDEX, UPLOAD_ID, photoUploadId } from "@/lib/uploadPolicy";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { deleteImageFiles, processImage, validateUploadFile } from "@/lib/images";
+import { discardPhoto, processPhoto, validateUploadFile, type ProcessedPhoto } from "@/lib/images";
+import { editorPhoto } from "@/lib/originals";
 import { resolvePhotoCamera } from "@/lib/digitalCamera";
 import { importCapture } from "@/lib/importCapture";
 import { imageReadError, readUploadForm } from "@/lib/uploadForm";
@@ -18,7 +19,7 @@ function vaultFull() {
 }
 
 export async function POST(req: Request) {
-  let pendingFile: string | null = null;
+  let pendingFile: ProcessedPhoto | null = null;
   try {
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
@@ -85,7 +86,7 @@ export async function POST(req: Request) {
     }
     if (id) {
       const existing = await prisma.photo.findUnique({ where: { id, rollId } });
-      if (existing) return NextResponse.json({ photo: roll.isDigital ? resolvePhotoCamera(existing) : existing });
+      if (existing) return NextResponse.json({ photo: editorPhoto(roll.isDigital ? resolvePhotoCamera(existing) : existing) });
     }
     const isFree = roll.user.tier === "FREE";
     const owned = { roll: { userId } };
@@ -98,7 +99,7 @@ export async function POST(req: Request) {
       try {
         const buffer = Buffer.from(await source.arrayBuffer());
         const capture = roll.isDigital ? await importCapture(buffer).catch(() => ({})) : {};
-        processed = { ...await processImage(buffer), ...capture };
+        processed = { ...await processPhoto(buffer), ...capture };
       } catch {
         return imageReadError(source);
       }
@@ -108,7 +109,7 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: "Temporary upload expired." }, { status: 410 });
       }
     }
-    pendingFile = processed.url;
+    pendingFile = processed;
 
     // A batch can finish out of order. Reserve the client's requested slot
     // when free, falling back to append if another upload already claimed it.
@@ -161,12 +162,12 @@ export async function POST(req: Request) {
 
     if (result.error) return result.error;
     if (result.photo.url === processed.url) pendingFile = null;
-    return NextResponse.json({ photo: roll.isDigital ? resolvePhotoCamera(result.photo) : result.photo });
+    return NextResponse.json({ photo: editorPhoto(roll.isDigital ? resolvePhotoCamera(result.photo) : result.photo) });
   } catch (error) {
     console.error("Upload error", error);
     return NextResponse.json({ error: "Upload failed" }, { status: 500 });
   } finally {
     // A concurrent retry or a database failure can leave new files unused.
-    if (pendingFile) await deleteImageFiles(pendingFile);
+    if (pendingFile) await discardPhoto(pendingFile);
   }
 }

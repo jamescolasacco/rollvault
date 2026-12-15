@@ -112,7 +112,7 @@ export function ManageRolls({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
-          <div className="max-h-[40dvh] divide-y divide-line overflow-y-auto overscroll-contain rounded-lg border border-line">
+          <div className="popup-scroll max-h-[40dvh] divide-y divide-line rounded-lg border border-line">
             {!visible.length && <p className="px-3 py-6 text-center text-sm text-text-muted">No matching rolls.</p>}
             {visible.map((roll) => (
               <label key={roll.id} className="flex cursor-pointer items-center gap-3 px-3 py-2.5 hover:bg-surface-hover">

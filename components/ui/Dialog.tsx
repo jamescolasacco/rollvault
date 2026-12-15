@@ -90,7 +90,7 @@ export function Dialog({
                 className={cn(
                   "fixed left-1/2 top-1/2 z-[101] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2",
                   "rounded-xl border border-line bg-surface-overlay shadow-elev-4",
-                  "max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain [overflow-wrap:anywhere] sm:max-h-[calc(100dvh-4rem)]",
+                  "popup-scroll max-h-[calc(100dvh-2rem)] [overflow-wrap:anywhere] sm:max-h-[calc(100dvh-4rem)]",
                   SIZES[size],
                   className
                 )}

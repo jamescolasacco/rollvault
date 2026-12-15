@@ -10,6 +10,20 @@ Allow a 32 MiB request body at the reverse proxy for photo and cover uploads.
 Each request carries one image of up to 30 MiB plus multipart form data.
 The app limits form overhead to 64 KiB and avatars to 10 MiB.
 
+## Original JPG downloads
+
+Keep `.originals/` and `.staged-uploads/` outside the web root, on persistent
+storage writable by the app. Back up `.originals/` along with SQLite and
+`public/uploads/`. Allow space for full-resolution JPGs as well as previews.
+Exclude `/api/photos/*/download` from any proxy caching or image transformation.
+
+For a database without `Roll.allowDownloads` and `Photo.originalKey`, verify
+backups, stop RollVault and run
+`npx --no-install prisma db execute --schema prisma/schema.prisma --file prisma/roll-downloads.sql`
+once. Skip this on new databases. Check integrity, foreign keys, row counts
+and that existing rolls have downloads off. Regenerate the Prisma client
+before building. Older builds can ignore the new columns.
+
 ## Automatic export date upgrade
 
 If `PRAGMA table_info("Roll")` shows no `autoExportBatchId` column, back up the
@@ -54,7 +68,7 @@ After the digital rolls upgrade, back up the database and uploads and stop RollV
 ## Prepare
 
 1. Identify the running service's working directory, Node version, database URL, uploads directory, and port. Do not print secrets into logs. A relative SQLite URL such as `file:./dev.db` resolves inside `prisma/`.
-2. Make a private SQLite online backup (for example, `sqlite3 prisma/dev.db ".backup '/private/backup/rollvault.db'"`) and back up `public/uploads`. Verify the backup with `PRAGMA quick_check`. Never copy an active SQLite database with a simple file copy.
+2. Make a private SQLite online backup (for example, `sqlite3 prisma/dev.db ".backup '/private/backup/rollvault.db'"`) and back up `public/uploads` and `.originals`. Verify the backup with `PRAGMA quick_check`. Never copy an active SQLite database with a simple file copy.
 3. Build in a separate directory at the release revision with `npm ci --include=dev`, `npx --no-install prisma generate`, and `npm run build`. Use a disposable database for staging. Do not run a second app against the live database for testing.
 4. Check the new homepage, demo, and login on a separate loopback port before replacing the running build. Keep the old code, dependencies, and build available for rollback.
 5. Stop only the RollVault service, switch code and build, retain the existing environment, database and uploads in place, and restart. Verify the public homepage, a known public profile, and redirection from the signed-out vault.

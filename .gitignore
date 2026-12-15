@@ -50,3 +50,4 @@ next-env.d.ts
 *.sqlite-journal
 /public/uploads
 /.staged-uploads/
+/.originals/

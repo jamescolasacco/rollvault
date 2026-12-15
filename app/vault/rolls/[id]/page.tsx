@@ -1,3 +1,4 @@
+import { editorPhoto } from "@/lib/originals";
 import { resolvePhotoCamera } from "@/lib/digitalCamera";
 import { PHOTO_CAPTURE_SELECT } from "@/lib/photoCapture";
 import { ROLL_METADATA_SELECT } from "@/lib/rollCardSelect";
@@ -39,6 +40,7 @@ export default async function RollEditorPage({
       dateDeveloped: true,
       dateTaken: true,
       showPhotoDetails: true,
+      allowDownloads: true,
       coverImage: true,
       showOnProfile: true,
       pinOrder: true,
@@ -49,6 +51,7 @@ export default async function RollEditorPage({
         orderBy: [{ orderIndex: "asc" }, { createdAt: "asc" }],
         select: {
           id: true,
+          originalKey: true,
           url: true,
           displayUrl: true,
           thumbUrl: true,
@@ -86,6 +89,7 @@ export default async function RollEditorPage({
         showOnProfile: roll.showOnProfile,
         isDigital: roll.isDigital,
         showPhotoDetails: roll.showPhotoDetails,
+        allowDownloads: roll.allowDownloads,
         sensorFormat: roll.sensorFormat,
         dateTaken: roll.dateTaken?.toISOString().slice(0, 10) ?? null,
         filmStock: roll.filmStock,
@@ -97,7 +101,7 @@ export default async function RollEditorPage({
         lab: roll.lab,
         archiveIds: roll.archives.map((archive) => archive.id),
       }}
-      initialPhotos={roll.isDigital ? roll.photos.map(resolvePhotoCamera) : roll.photos}
+      initialPhotos={roll.photos.map(photo => editorPhoto(roll.isDigital ? resolvePhotoCamera(photo) : photo))}
       archives={archives}
       publicPath={`/u/${roll.user.username}/${roll.slug || roll.id}`}
       uploadLockMessage={buildUploadVerificationMessage({

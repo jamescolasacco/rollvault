@@ -5,7 +5,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { parseNewRoll } from "@/lib/rollDetails";
 import { earliestCapture, type CapturePatch } from "@/lib/photoCapture";
-import { deleteImageFiles, type ProcessedImage } from "@/lib/images";
+import { discardPhoto, type ProcessedPhoto } from "@/lib/images";
 import { claimStagedImage } from "@/lib/stagedImages";
 import { MAX_STAGED_PHOTOS } from "@/lib/uploadLimits";
 import { AWAITING_FIRST_BATCH, FREE_TIER_PHOTO_LIMIT, MAX_ORDER_INDEX, photoUploadId, UPLOAD_ID } from "@/lib/uploadPolicy";
@@ -48,7 +48,7 @@ async function insertRoll(formData: FormData, batch?: Batch) {
         .join("");
 
     const automatic = parsed.data.isDigital && !parsed.data.dateDeveloped && !formData.has("manualExportDate");
-    const claimed: (Slot & { image: ProcessedImage & CapturePatch })[] = [];
+    const claimed: (Slot & { image: ProcessedPhoto & CapturePatch })[] = [];
     let saved = 0;
     try {
         if (batch) {
@@ -108,7 +108,7 @@ async function insertRoll(formData: FormData, batch?: Batch) {
         console.error("Roll creation failed", error);
         return { error: "Couldn’t save this roll. Your selection is still here. Try again." };
     } finally {
-        await Promise.all(claimed.slice(saved).map(({ image }) => deleteImageFiles(image.url)));
+        await Promise.all(claimed.slice(saved).map(({ image }) => discardPhoto(image)));
     }
 
     revalidatePath("/vault", "layout");

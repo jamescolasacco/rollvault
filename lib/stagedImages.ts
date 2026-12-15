@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { constants, copyFile, link, mkdir, readdir, readFile, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { processImage, UPLOAD_DIR, type ProcessedImage } from "./images";
+import { processPhoto, UPLOAD_DIR, type ProcessedPhoto } from "./images";
+import { originalPath, prepareOriginals } from "./originals";
 import type { CapturePatch } from "./photoCapture";
 import { MAX_STAGED_PHOTOS } from "./uploadLimits";
 import { UPLOAD_ID } from "./uploadPolicy";
@@ -31,7 +32,7 @@ const entries = async (dir: string) => await readdir(dir, { withFileTypes: true 
 
 // Reserve one directory per photo before decoding so all server workers
 // count in-flight uploads. Only the final, atomic metadata rename makes the
-// derivatives available for a claim. The original never goes to disk.
+// derivatives and private JPG available for a claim.
 export async function stageImage(
   userId: string, batchId: string, uploadId: string, buffer: Buffer,
   signal: AbortSignal, maxPending = MAX_STAGED_PHOTOS,
@@ -61,7 +62,7 @@ export async function stageImage(
     const { importCapture } = await import("./importCapture");
     const capture: CapturePatch = await importCapture(buffer).catch(() => ({}));
     signal.throwIfAborted();
-    const image = await processImage(buffer, dir);
+    const image = await processPhoto(buffer, dir);
     await writeFile(join(dir, "metadata"), JSON.stringify({ image, capture }));
     signal.throwIfAborted();
     await rename(join(dir, "metadata"), join(dir, "ready.json"));
@@ -76,7 +77,7 @@ export async function stageImage(
 // Keep it outside public until the caller has authorized the destination.
 export async function claimStagedImage(
   userId: string, batchId: string, uploadId: string, isDigital: boolean,
-): Promise<(ProcessedImage & CapturePatch) | null> {
+): Promise<(ProcessedPhoto & CapturePatch) | null> {
   const owner = ownerDir(userId);
   const batch = key(batchId);
   const dir = join(owner, batch + "." + key(uploadId));
@@ -87,12 +88,17 @@ export async function claimStagedImage(
   try {
     await rename(dir, claim);
     if (Date.now() - ready.mtimeMs >= LIFETIME || await stat(join(owner, batch)).catch(missing)) return null;
-    const { image, capture }: { image: ProcessedImage; capture: CapturePatch } =
+    const { image, capture }: { image: ProcessedPhoto; capture: CapturePatch } =
       JSON.parse(await readFile(join(claim, "ready.json"), "utf8"));
+    // A batch staged before downloads shipped has no JPG. A missed claim
+    // makes the existing upload handoff retry from the browser's file.
+    if (!image.originalKey) return null;
     await mkdir(UPLOAD_DIR, { recursive: true });
-    for (const url of [image.url, image.displayUrl, image.thumbUrl]) {
-      const source = join(claim, basename(url));
-      const destination = join(UPLOAD_DIR, basename(url));
+    await prepareOriginals();
+    const destinations = [image.url, image.displayUrl, image.thumbUrl].map(url => join(UPLOAD_DIR, basename(url)));
+    destinations.push(originalPath(image.originalKey));
+    for (const destination of destinations) {
+      const source = join(claim, basename(destination));
       try {
         await link(source, destination);
       } catch (error) {

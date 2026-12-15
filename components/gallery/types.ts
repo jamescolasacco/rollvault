@@ -5,6 +5,8 @@ export interface GalleryPhoto extends CapturePatch {
   url: string;
   displayUrl?: string | null;
   thumbUrl?: string | null;
+  /** Set only when this frame has a download permitted by the roll owner. */
+  downloadUrl?: string | null;
   width?: number | null;
   height?: number | null;
   blurDataUrl?: string | null;

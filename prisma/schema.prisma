@@ -39,6 +39,7 @@ model Roll {
   description   String?
   coverImage    String?
   showOnProfile Boolean  @default(true)
+  allowDownloads Boolean @default(false)
   pinOrder      Int?
   userId        String
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -72,6 +73,8 @@ model Roll {
 
 model Photo {
   id         String   @id @default(uuid())
+  /// Opaque key for a private full-resolution JPEG. Older photos may have only WebPs.
+  originalKey String? @unique
   /// Full-size derivative (long edge 2400). Kept as `url` for compatibility.
   url        String
   /// Long edge 1400 — what the filmstrip and lightbox actually load.

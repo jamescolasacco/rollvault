@@ -17,6 +17,8 @@
  * you opt into, not the default behaviour of running the file.
  */
 
+import { ORIGINALS_DIR } from "../lib/originals";
+import { UPLOAD_ID } from "../lib/uploadPolicy";
 import { PrismaClient } from "@prisma/client";
 import { readdir, unlink, lstat } from "fs/promises";
 import { basename, join } from "path";
@@ -36,18 +38,15 @@ async function main() {
   const shouldDelete = process.argv.includes("--delete");
   const cutoff = Date.now() - GRACE_MS;
 
-  let files: string[];
-  try {
-    files = await readdir(UPLOAD_DIR);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    console.log("No uploads directory. Nothing to sweep.");
-    return;
-  }
+  const list = (dir: string) => readdir(dir).catch(error => {
+    if (error.code !== "ENOENT") throw error;
+    return [];
+  });
+  const [files, originals] = await Promise.all([list(UPLOAD_DIR), list(ORIGINALS_DIR)]);
 
   const [photos, rolls, users] = await prisma.$transaction([
     prisma.photo.findMany({
-      select: { url: true, displayUrl: true, thumbUrl: true },
+      select: { url: true, displayUrl: true, thumbUrl: true, originalKey: true },
     }),
     prisma.roll.findMany({
       where: { coverImage: { not: null } },
@@ -74,14 +73,19 @@ async function main() {
     if (user.avatar) derivativesOf(user.avatar).forEach((name) => keep.add(name));
   }
 
+  const owned = new Set(photos.map(photo => photo.originalKey));
+  const candidates = [
+    ...files.filter(file => !file.startsWith(".") && !keep.has(file)).map(file => join(UPLOAD_DIR, file)),
+    ...originals.filter(file => {
+      const key = file.slice(0, -4);
+      return file.endsWith(".jpg") && UPLOAD_ID.test(key) && !owned.has(key);
+    }).map(file => join(ORIGINALS_DIR, file)),
+  ];
   const orphans: string[] = [];
   let bytes = 0;
   let recent = 0;
 
-  for (const file of files) {
-    if (file.startsWith(".") || keep.has(file)) continue;
-
-    const path = join(UPLOAD_DIR, file);
+  for (const path of candidates) {
     const info = await lstat(path).catch((error) => {
       if (error.code !== "ENOENT") throw error;
       return null;
@@ -92,7 +96,7 @@ async function main() {
       recent++;
       continue;
     }
-    orphans.push(file);
+    orphans.push(path);
     bytes += info.size;
   }
 
@@ -113,9 +117,8 @@ async function main() {
   }
 
   let deleted = 0;
-  for (const file of orphans) {
+  for (const path of orphans) {
     try {
-      const path = join(UPLOAD_DIR, file);
       const info = await lstat(path);
       if (!info.isFile() || info.mtimeMs >= cutoff) continue;
       await unlink(path);
@@ -123,7 +126,7 @@ async function main() {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
       process.exitCode = 1;
-      console.error(`Failed to delete ${file}`, error);
+      console.error(`Failed to delete ${path}`, error);
     }
   }
 

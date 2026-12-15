@@ -34,6 +34,19 @@ The editor opens with the finished photos in filename order and continues any
 remaining uploads. Keep the tab open until they finish. If private storage is
 full or the selection expires, the editor can upload from the original files.
 
+## Full-resolution downloads
+
+Downloads start off for every roll. Turn on **Allow downloads** when creating
+a roll or in **Roll details**. Anyone with the link can open a frame and use
+the download button. Turning downloads off also blocks previously copied
+download links. Viewers can still save the gallery previews.
+
+New JPG uploads retain their original bytes, including any GPS or other
+embedded metadata, even if details are hidden in the gallery. Other image
+formats get a full-resolution JPG conversion. Older frames may have only
+resized WebP copies. With downloads enabled, choose **Add original JPG** on
+the matching frame in the editor. This keeps the caption, edits and order.
+
 ## Digital collections
 
 Choose Digital, select photos, and use Create and upload. Titles and descriptions are optional. Add more photos later from the editor. Each photo has its own camera, lens, ISO, aperture, shutter speed, focal length, and calendar date from EXIF when present. A matching camera can supply the sensor format. Photos with missing metadata are still accepted. Film scans keep their roll-level settings.
@@ -44,9 +57,9 @@ You can change or clear the date. Later batches and photo edits leave it alone.
 
 Use Edit details on a photo or select up to 200 photos and choose Edit details. Mixed values stay separate unless you set or clear that field. Edits affect RollVault records only.
 
-Shared settings appear below the photo when you open it full screen. Use the info button or press `i` to hide or show them as you browse. Reopening the viewer shows them again. Turn off Show photo details in gallery to keep them in the vault only. This setting is independent of profile listing.
+Shared settings appear below the photo when you open it full screen. Use the info button or press `i` to hide or show them as you browse. Reopening the viewer shows them again. Turn off Show photo details in gallery to hide the displayed fields. This does not edit downloadable files. This setting is independent of profile listing.
 
-The importer reads a limited set of technical tags before rendering WebP copies. GPS, serial numbers, author information, and original files are not retained. XMP-only settings and proprietary maker notes are not imported. Previously uploaded photos inherit existing digital roll details where available. Missing tags cannot be recovered from older web copies.
+The importer reads a limited set of technical tags before rendering WebP copies. Gallery previews exclude embedded GPS, serial numbers and author information. Private original JPGs retain all embedded metadata. XMP-only settings and proprietary maker notes are not imported. Previously uploaded photos inherit existing digital roll details where available. Missing tags cannot be recovered from older web copies.
 
 ## Camera and lens suggestions
 

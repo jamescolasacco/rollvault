@@ -89,7 +89,7 @@ export function CaptionDialog({
               variants={scaleIn}
               initial="hidden"
               animate="visible"
-              className="flex max-h-full w-full max-w-2xl flex-col overflow-y-auto overscroll-contain rounded-xl border border-line-strong bg-surface-raised px-3 pb-3 shadow-elev-4 sm:px-5 sm:pb-4"
+              className="popup-scroll flex max-h-full w-full max-w-2xl flex-col rounded-xl border border-line-strong bg-surface-raised px-3 pb-3 shadow-elev-4 sm:px-5 sm:pb-4"
             >
               <div className="flex shrink-0 items-center justify-between sm:py-1">
                 <Dialog.Title className="label-mono">
@@ -145,7 +145,7 @@ export function CaptionDialog({
                   Couldn’t save this caption. Your draft is still here. Try again.
                 </p>
               )}
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
                 <span className="mr-auto font-mono text-xs text-text-faint tabular-nums">
                   {draft.length}/300
                 </span>
