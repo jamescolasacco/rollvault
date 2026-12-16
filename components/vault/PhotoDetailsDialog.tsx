@@ -1,12 +1,10 @@
 "use client";
 
-import { useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
+import { useId, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Undo2, X } from "lucide-react";
 import type { GalleryPhoto } from "@/components/gallery/types";
-import { Button } from "@/components/ui/Button";
-import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, Input } from "@/components/ui/Field";
 import { toast } from "@/components/ui/Toast";
@@ -61,7 +59,7 @@ export function PhotoDetailsDialog({
   onClose: () => void;
 }) {
   const router = useRouter();
-  const { confirm, confirmDialog } = useConfirm();
+  const formId = useId();
   const [original] = useState(() => commonValues(photos));
   const [edits, setChanges] = useState<Draft>({});
   // Derive the preview so resetting the camera also removes its suggestion.
@@ -70,7 +68,7 @@ export function PhotoDetailsDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const bulk = photos.length > 1;
-  const dirty = Object.keys(changes).length > 0;
+  const dirty = keys.some((key) => key in changes && (changes[key] ?? "").trim() !== original[key]);
   const cleared = keys.filter((key) => key in changes && !changes[key]?.trim());
   const value = (key: Key) => (key in changes ? changes[key] : original[key]) ?? "";
 
@@ -88,19 +86,11 @@ export function PhotoDetailsDialog({
       } else {
         next[key] = text;
       }
+      // A sensor override can outlive the camera edit it was overriding.
+      if (!next.camera && "sensorFormat" in next && (next.sensorFormat ?? "") === original.sensorFormat) {
+        delete next.sensorFormat;
+      }
       return next;
-    });
-  }
-
-  function dismiss() {
-    if (saving) return;
-    if (!dirty) return onClose();
-    confirm({
-      title: "Discard changes?",
-      consequence: "Your edits to the photo details will be lost.",
-      confirmLabel: "Discard changes",
-      cancelLabel: "Keep editing",
-      onConfirm: onClose,
     });
   }
 
@@ -167,88 +157,82 @@ export function PhotoDetailsDialog({
   }
 
   return (
-    <>
-      <Dialog
-        open
-        onOpenChange={(open) => { if (!open) dismiss(); }}
-        title={bulk ? `Edit ${photos.length} photos` : `Frame ${frame} details`}
-        description={bulk ? "Only edited fields change. Mixed values stay separate unless you replace or clear them." : undefined}
-        size="lg"
-        className="max-w-xl"
-      >
-        <form onSubmit={save}>
-          {bulk ? (
-            <div className="mb-5 flex items-center gap-1 overflow-hidden" aria-label="Selected photos">
-              {photos.slice(0, 5).map((photo) => (
-                <div key={photo.id} className="relative aspect-square w-16 shrink overflow-hidden rounded bg-surface-inset">
-                  <Image src={imageSrc(photo, "thumb")} alt="" fill sizes="64px" className="object-cover" />
-                </div>
-              ))}
-              {photos.length > 5 && <span className="shrink-0 px-2 text-sm text-text-muted">+{photos.length - 5}</span>}
-            </div>
-          ) : (
-            <div className="mb-5 space-y-2">
-              <div className="relative h-[clamp(6rem,22dvh,13rem)] overflow-hidden rounded bg-surface-inset">
-                <Image src={imageSrc(photos[0], "display")} alt={`Frame ${frame}`} fill
-                  sizes="(min-width: 576px) 528px, 100vw" className="object-contain" />
+    <Dialog
+      open
+      onOpenChange={(open) => { if (!open) onClose(); }}
+      title={bulk ? `Edit ${photos.length} photos` : `Frame ${frame} details`}
+      description={bulk ? "Only edited fields change. Mixed values stay separate unless you replace or clear them." : undefined}
+      size="lg"
+      className="max-w-xl"
+      editor={{
+        form: formId,
+        dirty,
+        saving,
+        error,
+        label: bulk ? `Apply to ${photos.length} photos` : "Save changes",
+        discardMessage: "Your edits to the photo details will be lost.",
+        status: cleared.length > 0 && (
+          <>Clearing {cleared.map((key) => labels[key]).join(", ")}{bulk && ` on ${photos.length} photos`}</>
+        ),
+      }}
+    >
+      <form id={formId} onSubmit={save}>
+        {bulk ? (
+          <div className="mb-5 flex items-center gap-1 overflow-hidden" aria-label="Selected photos">
+            {photos.slice(0, 5).map((photo) => (
+              <div key={photo.id} className="relative aspect-square w-16 shrink overflow-hidden rounded bg-surface-inset">
+                <Image src={imageSrc(photo, "thumb")} alt="" fill sizes="64px" className="object-cover" />
               </div>
-              {!keys.some((key) => original[key]) && (
-                <p className="text-sm text-text-muted">This photo has no camera details. You can add any you know.</p>
-              )}
-            </div>
-          )}
-
-          <fieldset disabled={saving} className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-5">
-            {field("camera", (
-              <MetadataInput name="camera" digital label={labels.camera} value={value("camera")} maxLength={120}
-                placeholder={placeholder("camera", "Add camera")} catalog={digitalCameras}
-                onChange={(text) => change("camera", text)} />
-            ), true)}
-            {field("lens", (
-              <LensInput digital camera={value("camera")} value={value("lens")}
-                placeholder={placeholder("lens", "Add lens")}
-                onChange={(text) => change("lens", text)} />
-            ), true)}
-            {field("sensorFormat", (
-              <MetadataInput name="sensorFormat" label={labels.sensorFormat} value={value("sensorFormat")}
-                placeholder={placeholder("sensorFormat", "Add sensor format")} catalog={sensorFormats}
-                onChange={(text) => change("sensorFormat", text)} />
-            ), true)}
-            {field("dateTaken", (
-              <Field label={labels.dateTaken}>
-                {(props) => <Input {...props} type="date" name="dateTaken" value={value("dateTaken")}
-                  className="min-w-0" max="9999-12-31" min="0001-01-01"
-                  onChange={(event) => change("dateTaken", event.target.value)} />}
-              </Field>
-            ), true)}
-            {([
-              ["iso", "e.g. 400", "numeric"],
-              ["aperture", "e.g. f/2.8", "decimal"],
-              ["shutterSpeed", "e.g. 1/250", "text"],
-              ["focalLength", "e.g. 28 mm", "decimal"],
-            ] as const).map(([key, example, inputMode]) => field(key, (
-              <MetadataInput name={key} label={labels[key]} maxLength={24} inputMode={inputMode}
-                value={value(key)} placeholder={placeholder(key, example)}
-                onChange={(text) => change(key, text)} />
-            )))}
-          </fieldset>
-
-          <div className="sticky bottom-0 -mx-4 mt-4 -mb-4 space-y-2 border-t border-line bg-surface-overlay p-3 sm:-mx-6 sm:-mb-6 sm:px-6 sm:py-4">
-            {error ? <p role="alert" className="text-sm text-critical">{error}</p> : cleared.length > 0 && (
-              <p role="status" className="text-xs text-text-muted">
-                Clearing {cleared.map((key) => labels[key]).join(", ")}{bulk && ` on ${photos.length} photos`}
-              </p>
-            )}
-            <div className="flex flex-wrap items-center justify-end gap-1">
-              <Button type="button" variant="ghost" onMouseDown={holdFieldFocus} onClick={dismiss} disabled={saving} className="h-11 px-3">Cancel</Button>
-              <Button type="submit" variant="primary" onMouseDown={holdFieldFocus} loading={saving} disabled={!dirty} className="h-11 px-3">
-                {saving ? "Saving…" : bulk ? `Apply to ${photos.length} photos` : "Save changes"}
-              </Button>
-            </div>
+            ))}
+            {photos.length > 5 && <span className="shrink-0 px-2 text-sm text-text-muted">+{photos.length - 5}</span>}
           </div>
-        </form>
-      </Dialog>
-      {confirmDialog}
-    </>
+        ) : (
+          <div className="mb-5 space-y-2">
+            <div className="relative h-[clamp(6rem,22dvh,13rem)] overflow-hidden rounded bg-surface-inset">
+              <Image src={imageSrc(photos[0], "display")} alt={`Frame ${frame}`} fill
+                sizes="(min-width: 576px) 528px, 100vw" className="object-contain" />
+            </div>
+            {!keys.some((key) => original[key]) && (
+              <p className="text-sm text-text-muted">This photo has no camera details. You can add any you know.</p>
+            )}
+          </div>
+        )}
+
+        <fieldset disabled={saving} className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-5">
+          {field("camera", (
+            <MetadataInput name="camera" digital label={labels.camera} value={value("camera")} maxLength={120}
+              placeholder={placeholder("camera", "Add camera")} catalog={digitalCameras}
+              onChange={(text) => change("camera", text)} />
+          ), true)}
+          {field("lens", (
+            <LensInput digital camera={value("camera")} value={value("lens")}
+              placeholder={placeholder("lens", "Add lens")}
+              onChange={(text) => change("lens", text)} />
+          ), true)}
+          {field("sensorFormat", (
+            <MetadataInput name="sensorFormat" label={labels.sensorFormat} value={value("sensorFormat")}
+              placeholder={placeholder("sensorFormat", "Add sensor format")} catalog={sensorFormats}
+              onChange={(text) => change("sensorFormat", text)} />
+          ), true)}
+          {field("dateTaken", (
+            <Field label={labels.dateTaken}>
+              {(props) => <Input {...props} type="date" name="dateTaken" value={value("dateTaken")}
+                className="min-w-0" max="9999-12-31" min="0001-01-01"
+                onChange={(event) => change("dateTaken", event.target.value)} />}
+            </Field>
+          ), true)}
+          {([
+            ["iso", "e.g. 400", "numeric"],
+            ["aperture", "e.g. f/2.8", "decimal"],
+            ["shutterSpeed", "e.g. 1/250", "text"],
+            ["focalLength", "e.g. 28 mm", "decimal"],
+          ] as const).map(([key, example, inputMode]) => field(key, (
+            <MetadataInput name={key} label={labels[key]} maxLength={24} inputMode={inputMode}
+              value={value(key)} placeholder={placeholder(key, example)}
+              onChange={(text) => change(key, text)} />
+          )))}
+        </fieldset>
+      </form>
+    </Dialog>
   );
 }

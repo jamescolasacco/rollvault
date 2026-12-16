@@ -90,19 +90,18 @@ export function ManageRolls({
       </Button>
       <Dialog
         open={open}
-        onOpenChange={(next) => !saving && setOpen(next)}
+        onOpenChange={setOpen}
         title="Choose rolls"
         description={listed
           ? "Only rolls visible on your profile appear on the shared page. Removing a roll keeps it in your vault."
           : "Rolls in this archive are hidden from your profile and unpinned. Removing them may put them back on your profile."}
-        footer={
-          <>
-            <Button disabled={saving} onClick={() => setOpen(false)}>Cancel</Button>
-            <Button variant="primary" disabled={!changes.size} loading={saving} onClick={save}>
-              Save changes
-            </Button>
-          </>
-        }
+        editor={{
+          dirty: changes.size > 0,
+          saving,
+          onSave: save,
+          error,
+          discardMessage: "Your changes to the roll selection will be lost.",
+        }}
       >
         <div className="space-y-3">
           <Input
@@ -148,7 +147,6 @@ export function ManageRolls({
             {needle && `${visible.length} ${visible.length === 1 ? "match" : "matches"} · `}
             {count} of {rolls.length} selected
           </p>
-          {error && <p role="alert" className="text-sm text-critical">{error}</p>}
         </div>
       </Dialog>
     </>

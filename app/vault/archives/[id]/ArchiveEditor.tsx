@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ExternalLink, FolderHeart, Settings2 } from "lucide-react";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { Dialog } from "@/components/ui/Dialog";
+import { Dialog, DialogDelete } from "@/components/ui/Dialog";
 import { Field, Input, Textarea } from "@/components/ui/Field";
 import { SwitchField } from "@/components/ui/Switch";
 import { Badge } from "@/components/ui/primitives";
@@ -43,6 +43,16 @@ export function ArchiveEditor({
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
+  const dirty =
+    draft.title.trim() !== archive.title.trim() ||
+    (draft.description ?? "").trim() !== (archive.description ?? "").trim() ||
+    draft.showOnProfile !== archive.showOnProfile;
+
+  const change = (patch: Partial<ArchiveDetails>) => {
+    setDraft((current) => ({ ...current, ...patch }));
+    setError(null);
+  };
+
   const editArchive = () => {
     setDraft(archive);
     setError(null);
@@ -51,7 +61,7 @@ export function ArchiveEditor({
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (saving) return;
+    if (saving || !dirty) return;
     if (!draft.title.trim()) {
       setError("An archive needs a name.");
       return;
@@ -75,10 +85,7 @@ export function ArchiveEditor({
       toast.success("Archive updated");
       router.refresh();
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Couldn't save those changes.";
-      setError(message);
-      toast.error(message);
+      setError(err instanceof Error ? err.message : "Couldn't save those changes.");
     } finally {
       setSaving(false);
     }
@@ -159,44 +166,28 @@ export function ArchiveEditor({
 
       <Dialog
         open={open}
-        onOpenChange={(next) => !saving && setOpen(next)}
+        onOpenChange={setOpen}
         title="Archive details"
         description="Edit how this collection appears to visitors."
-        footer={
-          <>
-            <Button
-              variant="danger"
-              size="sm"
-              disabled={saving}
-              onClick={deleteArchive}
-              className="sm:mr-auto"
-            >
-              Delete archive
-            </Button>
-            <Button
-              variant="secondary"
-              disabled={saving}
-              onClick={() => setOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button variant="primary" loading={saving} type="submit" form={formId}>
-              Save changes
-            </Button>
-          </>
-        }
+        editor={{
+          dirty,
+          saving,
+          form: formId,
+          error,
+          discardMessage: "Your edits to the archive details will be lost.",
+        }}
       >
         <form id={formId} onSubmit={save} className="space-y-5">
-          <Field label="Name" error={error}>
+          <Field label="Name">
             {(props) => (
               <Input
                 {...props}
                 value={draft.title}
                 disabled={saving}
-                onChange={(e) => {
-                  setDraft({ ...draft, title: e.target.value });
-                  setError(null);
-                }}
+                onChange={(e) => change({ title: e.target.value })}
+                required
+                pattern={".*\\S.*"}
+                title="Enter an archive name."
                 maxLength={80}
               />
             )}
@@ -209,9 +200,7 @@ export function ArchiveEditor({
                 rows={3}
                 disabled={saving}
                 value={draft.description ?? ""}
-                onChange={(e) =>
-                  setDraft({ ...draft, description: e.target.value })
-                }
+                onChange={(e) => change({ description: e.target.value })}
                 maxLength={300}
               />
             )}
@@ -220,13 +209,12 @@ export function ArchiveEditor({
           <SwitchField
             checked={draft.showOnProfile}
             disabled={saving}
-            onCheckedChange={(checked) =>
-              setDraft({ ...draft, showOnProfile: checked })
-            }
+            onCheckedChange={(checked) => change({ showOnProfile: checked })}
             label="Show on public profile"
             description="Turning this off hides the archive and its rolls from your profile and removes their pins. Direct links still work."
           />
         </form>
+        <DialogDelete label="Delete archive" onClick={deleteArchive} disabled={saving} />
       </Dialog>
 
       {confirmDialog}

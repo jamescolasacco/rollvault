@@ -4,8 +4,7 @@ import * as React from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Camera, Loader2, UploadCloud } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { Dialog } from "@/components/ui/Dialog";
+import { Dialog, DialogDelete } from "@/components/ui/Dialog";
 import { Field, Input, Label, Textarea } from "@/components/ui/Field";
 import { RollMetadataFields, type RollMetadata } from "@/components/vault/RollMetadataFields";
 import { DownloadSwitch } from "@/components/vault/DownloadSwitch";
@@ -66,8 +65,10 @@ export function RollSettingsDialog({
   const [error, setError] = React.useState<string | null>(null);
   const busy = saving || coverBusy;
 
-  const set = <K extends keyof RollSettings>(key: K, value: RollSettings[K]) =>
+  const set = <K extends keyof RollSettings>(key: K, value: RollSettings[K]) => {
+    setError(null);
     setDraft((current) => ({ ...current, [key]: value }));
+  };
 
   // An archive can temporarily hide a listed roll. Keep that separate from
   // the photographer's own preference for this roll.
@@ -75,27 +76,26 @@ export function RollSettingsDialog({
     (archive) => draft.archiveIds.includes(archive.id) && !archive.showOnProfile
   );
 
-  const requestClose = () => {
-    if (busy) return;
-    const dirty = (Object.keys(draft) as (keyof RollSettings)[]).some((key) => {
-      if (key === "archiveIds") {
-        return draft.archiveIds.length !== roll.archiveIds.length ||
-          draft.archiveIds.some((id) => !roll.archiveIds.includes(id));
-      }
-      return key !== "coverImage" && draft[key] !== roll[key];
-    });
-    if (!dirty) return onOpenChange(false);
-    confirm({
-      title: "Discard changes?",
-      consequence: "Unsaved roll details will be lost. Cover changes are saved separately.",
-      confirmLabel: "Discard changes",
-      cancelLabel: "Keep editing",
-      onConfirm: () => onOpenChange(false),
-    });
-  };
+  // Compare only what Save submits. Covers save immediately, archive order
+  // doesn't matter, and switching back to digital can leave a hidden film draft.
+  // The same calendar day can be a deliberate new date for a different medium.
+  const dateChanged = draft.dateDeveloped !== roll.dateDeveloped || draft.isDigital !== roll.isDigital;
+  const dirty = dateChanged ||
+    draft.showPhotoDetails !== roll.showPhotoDetails ||
+    draft.showOnProfile !== roll.showOnProfile ||
+    draft.allowDownloads !== roll.allowDownloads ||
+    draft.archiveIds.length !== roll.archiveIds.length ||
+    draft.archiveIds.some((id) => !roll.archiveIds.includes(id)) ||
+    draft.title.trim() !== roll.title.trim() ||
+    (draft.description ?? "").trim() !== (roll.description ?? "").trim() ||
+    (!draft.isDigital && (
+      draft.iso !== roll.iso ||
+      (["filmStock", "filmFormat", "frameSize", "camera", "lens", "lab"] as const)
+        .some((key) => (draft[key] ?? "").trim() !== (roll[key] ?? "").trim())
+    ));
 
   const save = async () => {
-    if (busy) return;
+    if (busy || !dirty) return;
     setSaving(true);
     setError(null);
 
@@ -115,7 +115,7 @@ export function RollSettingsDialog({
             previousAllowDownloads: roll.allowDownloads,
           }),
           showOnProfile: draft.showOnProfile,
-          ...(dateEdited && { dateDeveloped: draft.dateDeveloped || null }),
+          ...(dateChanged && { dateDeveloped: draft.dateDeveloped || null }),
           ...(!draft.isDigital && {
             filmStock: draft.filmStock,
             filmFormat: draft.filmFormat,
@@ -261,33 +261,17 @@ export function RollSettingsDialog({
     <>
       <Dialog
         open={open}
-        onOpenChange={(next) => { if (!next) requestClose(); }}
+        onOpenChange={onOpenChange}
         title="Roll details"
         size="lg"
-        className="[overflow-wrap:anywhere]"
-        footer={
-          <>
-            <Button
-              variant="danger"
-              size="sm"
-              disabled={busy || uploading}
-              onClick={deleteRoll}
-              className="sm:mr-auto"
-            >
-              {uploading ? "Uploading frames…" : "Delete roll"}
-            </Button>
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={requestClose}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" form={formId} variant="primary" loading={saving} disabled={coverBusy}>
-              Save changes
-            </Button>
-          </>
-        }
+        editor={{
+          form: formId,
+          dirty,
+          saving,
+          busy: coverBusy,
+          error,
+          discardMessage: "Unsaved roll details will be lost. Cover changes are saved separately.",
+        }}
       >
         <form
           id={formId}
@@ -402,7 +386,11 @@ export function RollSettingsDialog({
               value={draft}
               disabled={uploading}
               onChange={(patch) => {
-                if (patch.dateDeveloped !== undefined) setDateEdited(true);
+                setError(null);
+                if (patch.dateDeveloped !== undefined) {
+                  setDateEdited((patch.isDigital ?? draft.isDigital) !== roll.isDigital ||
+                    patch.dateDeveloped !== roll.dateDeveloped);
+                }
                 setDraft((current) => ({ ...current, ...patch }));
               }}
             />
@@ -478,8 +466,8 @@ export function RollSettingsDialog({
                 disabled={saving}
               />
             )}
-            {error && <p role="alert" className="text-sm text-critical">{error}</p>}
           </fieldset>
+          <DialogDelete label="Delete roll" onClick={deleteRoll} disabled={busy || uploading} />
         </form>
       </Dialog>
 

@@ -62,10 +62,7 @@ export function CreateArchiveButton({
         router.push(`/vault/archives/${created.archive.id}`);
       }
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Couldn't create the archive.";
-      setError(message);
-      toast.error(message);
+      setError(err instanceof Error ? err.message : "Couldn't create the archive.");
     } finally {
       setBusy(false);
     }
@@ -81,38 +78,32 @@ export function CreateArchiveButton({
       <Dialog
         open={open}
         onOpenChange={(next) => {
-          if (busy) return;
           setOpen(next);
           if (!next) reset();
         }}
         title="New archive"
         description="Archives group rolls into a collection with its own shareable page."
-        footer={
-          <>
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={() => {
-                setOpen(false);
-                reset();
-              }}
-            >
-              Cancel
-            </Button>
-            <Button variant="primary" loading={busy} form={formId} type="submit">
-              Create archive
-            </Button>
-          </>
-        }
+        editor={{
+          dirty: Boolean(title.trim() || description.trim() || !showOnProfile),
+          saving: busy,
+          form: formId,
+          error,
+          label: "Create archive",
+          showAction: true,
+          discardMessage: "Your new archive won’t be created.",
+        }}
       >
         <form id={formId} onSubmit={submit} className="space-y-4">
-          <Field label="Name" error={error}>
+          <Field label="Name">
             {(props) => (
               <Input
                 {...props}
                 data-initial-focus
                 disabled={busy}
                 value={title}
+                required
+                pattern={".*\\S.*"}
+                title="Enter an archive name."
                 onChange={(e) => {
                   setTitle(e.target.value);
                   setError(null);
@@ -130,7 +121,10 @@ export function CreateArchiveButton({
                 rows={3}
                 disabled={busy}
                 value={description}
-                onChange={(e) => setDescription(e.target.value)}
+                onChange={(e) => {
+                  setDescription(e.target.value);
+                  setError(null);
+                }}
                 placeholder="Everything shot away from home this year."
                 maxLength={300}
               />
@@ -139,7 +133,10 @@ export function CreateArchiveButton({
 
           <SwitchField
             checked={showOnProfile}
-            onCheckedChange={setShowOnProfile}
+            onCheckedChange={(checked) => {
+              setShowOnProfile(checked);
+              setError(null);
+            }}
             disabled={busy}
             label="Show on public profile"
             description="Turn this off to hide the archive and its rolls from your profile. Direct links still work."

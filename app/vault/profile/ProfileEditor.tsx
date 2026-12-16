@@ -278,7 +278,7 @@ export default function ProfileEditor({
             </div>
           </div>
 
-          <form onSubmit={saveProfile} className="space-y-4">
+          <form onSubmit={saveProfile} className="space-y-4 [&_:is(input,textarea,button)]:scroll-mb-16">
             <Field
               label="Bio"
               hint={`${bio.length}/${BIO_LIMIT} characters`}
@@ -330,15 +330,16 @@ export default function ProfileEditor({
               </p>
             </fieldset>
 
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              loading={savingProfile}
-              disabled={!profileDirty}
-            >
-              {profileDirty ? "Save profile" : "Saved"}
-            </Button>
+            {(profileDirty || savingProfile) && (
+              <Button
+                type="submit"
+                variant="primary"
+                loading={savingProfile}
+                className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 ml-auto flex h-11 w-fit shadow-elev-3 sm:bottom-4 sm:h-10"
+              >
+                Save profile
+              </Button>
+            )}
           </form>
         </div>
       </Reveal>
@@ -417,20 +418,14 @@ export default function ProfileEditor({
         onOpenChange={(next) => !uploading && !next && setImageSrc(null)}
         title="Position your avatar"
         description="Drag to reposition, and zoom to fill the circle."
-        footer={
-          <>
-            <Button
-              variant="secondary"
-              disabled={uploading}
-              onClick={() => setImageSrc(null)}
-            >
-              Cancel
-            </Button>
-            <Button variant="primary" disabled={!croppedArea} loading={uploading} onClick={uploadAvatar}>
-              Save avatar
-            </Button>
-          </>
-        }
+        editor={{
+          dirty: true,
+          saving: uploading,
+          onSave: uploadAvatar,
+          label: "Save avatar",
+          disabled: !croppedArea,
+          discardMessage: "Your new photo and crop won’t be applied.",
+        }}
       >
         <div className="space-y-4">
           <div className="relative h-72 overflow-hidden rounded-lg bg-black">
