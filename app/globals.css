@@ -436,6 +436,11 @@ html:has(#vault-content) {
   --toast-clearance: 4.75rem;
 }
 
+/* A save confirmation can briefly overlap the next frame's controls. */
+body:has(#vault-content) [data-sonner-toast][data-type="success"]:not(:has(button, a)) {
+  pointer-events: none;
+}
+
 @media (min-width: 40rem) {
   html:has(#vault-content) {
     scroll-padding-bottom: 1rem;

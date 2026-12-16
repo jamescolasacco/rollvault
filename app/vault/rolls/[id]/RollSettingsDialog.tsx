@@ -81,7 +81,7 @@ export function RollSettingsDialog({
   // The same calendar day can be a deliberate new date for a different medium.
   const dateChanged = draft.dateDeveloped !== roll.dateDeveloped || draft.isDigital !== roll.isDigital;
   const dirty = dateChanged ||
-    draft.showPhotoDetails !== roll.showPhotoDetails ||
+    (draft.isDigital && draft.showPhotoDetails !== roll.showPhotoDetails) ||
     draft.showOnProfile !== roll.showOnProfile ||
     draft.allowDownloads !== roll.allowDownloads ||
     draft.archiveIds.length !== roll.archiveIds.length ||
@@ -108,8 +108,10 @@ export function RollSettingsDialog({
           description: draft.description,
           isDigital: draft.isDigital,
           previousIsDigital: roll.isDigital,
-          showPhotoDetails: draft.showPhotoDetails,
-          previousShowPhotoDetails: roll.showPhotoDetails,
+          ...(draft.isDigital && {
+            showPhotoDetails: draft.showPhotoDetails,
+            previousShowPhotoDetails: roll.showPhotoDetails,
+          }),
           ...(roll.downloadsSupported && {
             allowDownloads: draft.allowDownloads,
             previousAllowDownloads: roll.allowDownloads,
@@ -166,10 +168,7 @@ export function RollSettingsDialog({
       onOpenChange(false);
       router.refresh();
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Couldn't save those changes.";
-      setError(message);
-      toast.error(message);
+      setError(err instanceof Error ? err.message : "Couldn't save those changes.");
     } finally {
       setSaving(false);
     }

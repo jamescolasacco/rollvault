@@ -182,7 +182,7 @@ export function Dialog({
                   "rounded-xl border border-line bg-surface-overlay shadow-elev-4",
                   "[overflow-wrap:anywhere]",
                   editor
-                    ? "flex max-h-[calc(var(--editor-height,100dvh)-2*max(0.75rem,env(safe-area-inset-top),env(safe-area-inset-bottom)))] flex-col overflow-hidden"
+                    ? "flex max-h-[calc(var(--editor-height,100dvh)-2*max(0.75rem,env(safe-area-inset-top),env(safe-area-inset-bottom)))] flex-col overflow-clip"
                     : "popup-scroll max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-4rem)]",
                   SIZES[size],
                   className
@@ -217,7 +217,7 @@ export function Dialog({
                 </div>
 
                 {editor ? (
-                  <div ref={watchEditor} data-dialog-scroll className="popup-scroll min-h-0 p-4 sm:p-6">
+                  <div ref={watchEditor} data-dialog-scroll className="popup-scroll relative min-h-0 p-4 sm:p-6">
                     {details && <div className="mb-4">{details}</div>}
                     {children}
                   </div>
