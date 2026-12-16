@@ -74,6 +74,19 @@ function watchEditor(body: HTMLDivElement | null) {
   sync();
   viewport?.addEventListener("resize", sync);
   viewport?.addEventListener("scroll", sync);
+  // Size once per width. A toggle can reveal help text at the same time as
+  // Save, so let the fields scroll instead of recentering the whole panel.
+  // The CSS max-height still follows the keyboard and safe area.
+  let width = 0;
+  const sizePanel = () => {
+    if (panel.clientWidth === width) return;
+    width = panel.clientWidth;
+    panel.style.height = "";
+    const overflow = body.scrollHeight - body.clientHeight;
+    panel.style.height = `${panel.offsetHeight + overflow}px`;
+  };
+  sizePanel();
+  window.addEventListener("resize", sizePanel);
   const observer = new ResizeObserver(() => {
     const field = document.activeElement;
     if (!field || !body.contains(field)) return;
@@ -85,6 +98,7 @@ function watchEditor(body: HTMLDivElement | null) {
   observer.observe(body);
   return () => {
     observer.disconnect();
+    window.removeEventListener("resize", sizePanel);
     viewport?.removeEventListener("resize", sync);
     viewport?.removeEventListener("scroll", sync);
   };
@@ -127,6 +141,7 @@ export function Dialog({
   const focus = useDialogFocus();
   const { confirm, confirmDialog } = useConfirm();
   const busy = editor?.saving || editor?.busy;
+  const showAction = editor?.dirty || editor?.saving || editor?.showAction;
   const requestOpenChange = (next: boolean) => {
     if (next || !editor) return onOpenChange(next);
     if (busy) return;
@@ -217,14 +232,18 @@ export function Dialog({
                 </div>
 
                 {editor ? (
-                  <div ref={watchEditor} data-dialog-scroll className="popup-scroll relative min-h-0 p-4 sm:p-6">
+                  <div ref={watchEditor} data-dialog-scroll className="popup-scroll relative min-h-0 flex-auto p-4 [scrollbar-gutter:stable] sm:p-6">
                     {details && <div className="mb-4">{details}</div>}
                     {children}
                   </div>
                 ) : children && <div className="p-4 sm:p-6">{children}</div>}
 
-                {editor && (editor.dirty || editor.saving || editor.showAction) && (
-                  <div className="flex shrink-0 flex-col gap-2 border-t border-line px-4 py-3 sm:flex-row sm:items-center sm:justify-end sm:gap-4 sm:px-6">
+                {/* Reserve the action row even when clean so the fields never jump. */}
+                {editor && (
+                  <div className={cn(
+                    "flex shrink-0 flex-col gap-2 border-t border-line px-4 py-3 sm:flex-row sm:items-center sm:justify-end sm:gap-4 sm:px-6",
+                    !showAction && "invisible"
+                  )}>
                     {editor.error ? (
                       <p role="alert" className="mr-auto text-sm text-critical">{editor.error}</p>
                     ) : editor.status && (
@@ -235,7 +254,7 @@ export function Dialog({
                       form={editor.form}
                       variant="primary"
                       loading={editor.saving}
-                      disabled={editor.busy || editor.disabled}
+                      disabled={!showAction || editor.busy || editor.disabled}
                       onClick={editor.onSave}
                       onMouseDown={(event) => event.preventDefault()}
                       className="h-11 shrink-0 sm:min-w-32"
