@@ -17,18 +17,20 @@ export function NewRollControls() {
   const selection = useRef<ReturnType<typeof startInitialUpload> | null>(null);
   const [count, setCount] = useState(0);
   const [ready, setReady] = useState(0);
+  const [settled, setSettled] = useState(false);
   const [firstDay, setFirstDay] = useState<string | null>(null);
   const [exportEdited, setExportEdited] = useState(false);
   function choose(files: File[]) {
     selection.current?.cancel();
     setCount(files.length);
     setReady(0);
+    setSettled(false);
     setFirstDay(null);
     selection.current = files.length
       ? startInitialUpload(files, (day) => {
           setReady(n => n + 1);
           setFirstDay(current => earlierDay(current, day));
-        })
+        }, () => setSettled(true))
       : null;
   }
   useEffect(() => {
@@ -79,7 +81,7 @@ export function NewRollControls() {
         }}
         disabled={pending}
       >
-        <CollectionPicker count={count} ready={ready} digital={digital} onChange={choose} disabled={pending} />
+        <CollectionPicker count={count} ready={ready} settled={settled} digital={digital} onChange={choose} disabled={pending} />
         <Field label={digital ? "Title (optional)" : "Title"}>
           {(props) => (
             <Input

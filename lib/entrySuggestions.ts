@@ -50,7 +50,8 @@ export function buildEntrySearch(field: EntryField, recent: string[], catalog: C
     // Preserve decimals and slashes. 1/250 is not 1250 and f/2.8 is not f/28.
     const clean = (s: string) => s.toLowerCase().replace(/\s/g, "").replace(",", ".").replace("ƒ", "f");
     return (query: string): Result => {
-      const text = clean(query);
+      // People write apertures as f/2.8 and f2.8.
+      const text = field === "aperture" ? clean(query).replace(/^f\/?/, "") : clean(query);
       const items = recent.filter((name) => name.startsWith(text) || clean(displayValue(field, name)).startsWith(text))
         .map((name) => ({ name }));
       return items.length ? { kind: "recent", items } : empty;

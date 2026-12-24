@@ -5,7 +5,7 @@ import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
-import { notFound } from "next/navigation";
+import { missingPublicPage } from "@/lib/publicPath";
 import { ArrowUpRight, Film, Pin } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { profileLinkItems, readProfileLinks } from "@/lib/profileLinks";
@@ -88,7 +88,7 @@ export default async function PublicProfilePage({
   const { username } = await params;
   const user = await getProfile(username);
 
-  if (!user) notFound();
+  if (!user) missingPublicPage(username);
 
   const links = readProfileLinks(user.profileLinks, user.tier);
   const pinnedRolls = user.rolls

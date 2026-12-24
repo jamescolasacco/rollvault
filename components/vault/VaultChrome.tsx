@@ -20,9 +20,11 @@ function isTypingTarget(target: EventTarget | null) {
  */
 export function VaultChrome({
   username,
+  avatar,
   items,
 }: {
   username: string;
+  avatar: string | null;
   items: PaletteItem[];
 }) {
   const router = useRouter();
@@ -57,7 +59,7 @@ export function VaultChrome({
 
   return (
     <>
-      <VaultNav username={username} onOpenPalette={() => setPaletteOpen(true)} />
+      <VaultNav username={username} avatar={avatar} onOpenPalette={() => setPaletteOpen(true)} />
       <CommandPalette
         open={paletteOpen}
         onOpenChange={setPaletteOpen}

@@ -120,12 +120,12 @@ export function CommandPalette({
                       />
                       <Item
                         icon={User}
-                        label="Profile settings"
+                        label="Edit profile"
                         onSelect={() => run(() => router.push("/vault/profile"))}
                       />
                       <Item
                         icon={ExternalLink}
-                        label="View public profile"
+                        label="View public page"
                         onSelect={() => {
                           window.open(`/u/${username}`, "_blank", "noopener");
                           onOpenChange(false);

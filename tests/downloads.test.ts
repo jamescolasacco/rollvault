@@ -108,6 +108,25 @@ test("full-resolution JPGs are private until their roll allows downloads", async
       assert.equal((await download(a.id)).status, 404);
     });
 
+    await t.test("a filename uses the frame number shown in the viewer after an earlier frame is deleted", async () => {
+      const { id } = await prisma.roll.create({ data: { userId, title: "Gaps", allowDownloads: true } });
+      const ids: string[] = [];
+      for (let i = 0; i < 3; i++) {
+        const { photo } = await (await upload(request({ rollId: id, uploadId: randomUUID(), file }))).json();
+        ids.push(photo.id);
+      }
+      const name = async (photo: string) => {
+        const response = await download(photo);
+        await response.arrayBuffer();
+        return response.headers.get("content-disposition");
+      };
+      assert.equal(await name(ids[2]), 'attachment; filename="Gaps-03.jpg"');
+      assert.ok((await deletePhoto(request({}), params(ids[0]))).ok);
+      assert.equal(await name(ids[1]), 'attachment; filename="Gaps-01.jpg"');
+      assert.equal(await name(ids[2]), 'attachment; filename="Gaps-02.jpg"');
+      assert.ok((await deleteRoll(request({}), params(id))).ok);
+    });
+
     await t.test("older rolls stay editable but cannot opt into downloads", async () => {
       const { id } = await prisma.roll.create({ data: { userId, title: "Old", downloadsSupported: false } });
       assert.equal((await patch({ allowDownloads: true }, id)).status, 400);

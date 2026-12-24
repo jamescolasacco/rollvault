@@ -112,7 +112,7 @@ export function MetadataInput({
           event.stopPropagation();
           input.current?.focus({ preventScroll: true });
           show(null);
-        } else if (event.key === "Enter" && inInput && (pending || request)) {
+        } else if (event.key === "Enter" && inInput && (pending || visible)) {
           // Keep custom text unless the user deliberately chooses a suggestion.
           event.preventDefault();
           show(null);

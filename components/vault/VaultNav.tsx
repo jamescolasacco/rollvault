@@ -8,7 +8,7 @@ import { motion } from "framer-motion";
 import { FolderHeart, Film, LayoutGrid, Search, User } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { softSpring } from "@/lib/motion";
-import { LogoutButton } from "./LogoutButton";
+import { AccountMenu } from "./AccountMenu";
 
 /**
  * Vault navigation.
@@ -28,6 +28,9 @@ const ITEMS = [
   { href: "/vault/profile", label: "Profile", icon: User },
 ];
 
+// On wider screens the account menu at the end of the header covers Profile.
+const HEADER_ITEMS = ITEMS.filter((item) => item.href !== "/vault/profile");
+
 function useActiveHref() {
   const pathname = usePathname();
   return React.useMemo(() => {
@@ -42,9 +45,11 @@ function useActiveHref() {
 
 export function VaultNav({
   username,
+  avatar,
   onOpenPalette,
 }: {
   username: string;
+  avatar: string | null;
   onOpenPalette: () => void;
 }) {
   const activeHref = useActiveHref();
@@ -56,7 +61,7 @@ export function VaultNav({
 
         {/* Desktop destinations */}
         <nav aria-label="Vault sections" className="hidden flex-1 items-center gap-1 sm:flex">
-          {ITEMS.map((item) => {
+          {HEADER_ITEMS.map((item) => {
             const active = activeHref === item.href;
             return (
               <Link
@@ -83,7 +88,7 @@ export function VaultNav({
           })}
         </nav>
 
-        <div className="flex flex-1 items-center justify-end gap-1 sm:flex-none">
+        <div className="flex flex-1 items-center justify-end gap-2 sm:flex-none">
           <button
             type="button"
             onClick={onOpenPalette}
@@ -100,15 +105,7 @@ export function VaultNav({
             </span>
           </button>
 
-          <Link
-            href={`/u/${username}`}
-            target="_blank"
-            className="hidden max-w-32 truncate rounded-md px-2.5 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] text-text-faint transition-colors hover:text-text min-[860px]:inline-block lg:max-w-44"
-          >
-            @{username}
-          </Link>
-
-          <LogoutButton />
+          <AccountMenu username={username} avatar={avatar} active={activeHref === "/vault/profile"} />
         </div>
       </SiteHeader>
 

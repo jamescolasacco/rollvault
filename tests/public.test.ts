@@ -1,7 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { missingPublicPage } from "../lib/publicPath";
 import { renderToStaticMarkup } from "react-dom/server";
 import { setupDatabase } from "./database";
+
+test("a capitalized public link reaches the lowercase username and anything else is not found", () => {
+  const digest = (username: string, path?: string) => {
+    try {
+      missingPublicPage(username, path);
+    } catch (error) {
+      return (error as { digest: string }).digest;
+    }
+  };
+  assert.match(digest("Cola", "/a/1") ?? "", /^NEXT_REDIRECT;.*;\/u\/cola\/a\/1;/);
+  assert.match(digest("cola") ?? "", /404/);
+});
 
 test("profile, archive links and roll previews agree on what is listed", async (t) => {
   await setupDatabase(t);

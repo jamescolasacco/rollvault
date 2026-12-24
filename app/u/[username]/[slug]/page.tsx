@@ -4,7 +4,7 @@ import { ROLL_METADATA_SELECT } from "@/lib/rollCardSelect";
 import { captureSummary } from "@/lib/capture";
 import type { Metadata } from "next";
 import { cache } from "react";
-import { notFound } from "next/navigation";
+import { missingPublicPage } from "@/lib/publicPath";
 import { prisma } from "@/lib/prisma";
 import { imageSrc } from "@/lib/imageUrl";
 import { GalleryHeader } from "@/components/gallery/GalleryHeader";
@@ -114,7 +114,7 @@ export default async function PublicRollPage({
   const { username, slug } = await params;
   const roll = await getRoll(username, slug);
 
-  if (!roll) notFound();
+  if (!roll) missingPublicPage(username, `/${encodeURIComponent(slug)}`);
 
   const rollDate = roll.dateDeveloped ?? (roll.dateTaken ? new Date(roll.dateTaken) : roll.createdAt);
 

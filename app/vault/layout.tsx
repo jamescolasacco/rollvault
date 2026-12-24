@@ -15,8 +15,9 @@ export default async function VaultLayout({
   const session = await requireVaultSession();
   // Fetched here rather than in the palette so the palette opens instantly
   // with no loading state. A vault is a few hundred rows at most.
-  const [captures, rolls, archives] = await Promise.all([
+  const [captures, account, rolls, archives] = await Promise.all([
     vaultCaptures(session.user.id),
+    prisma.user.findUnique({ where: { id: session.user.id }, select: { avatar: true } }),
     prisma.roll.findMany({
       where: { userId: session.user.id },
       orderBy: { updatedAt: "desc" },
@@ -54,7 +55,7 @@ export default async function VaultLayout({
   return (
     <div className="flex min-h-dvh flex-col">
       <a className="skip-link" href="#vault-content">Skip to vault content</a>
-      <VaultChrome username={session.user.name} items={paletteItems} />
+      <VaultChrome username={session.user.name} avatar={account?.avatar ?? null} items={paletteItems} />
       {/* Bottom padding clears the mobile tab bar. */}
       <main id="vault-content" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-6 sm:px-6 sm:pb-16 sm:pt-8">
         <MetadataHistoryProvider history={history}>

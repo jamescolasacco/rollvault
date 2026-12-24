@@ -54,6 +54,7 @@ test("exposure history accepts displayed units, keeps raw values and never guess
     ["iso", "800", "1250", "80"], ["focalLength", "3.5", "35", "3.5mm"],
   ] as const) {
     const search = buildEntrySearch(field, [saved, other], []);
+    if (field === "aperture") assert.deepEqual(search("f2.8").items.map((item) => item.name), [saved]);
     assert.deepEqual(search("").items.map((item) => item.name), [saved, other]);
     for (const term of [query, displayValue(field, saved)]) {
       assert.deepEqual(search(term).items.map((item) => item.name), [saved]);

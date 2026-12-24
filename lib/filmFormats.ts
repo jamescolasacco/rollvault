@@ -15,8 +15,8 @@ const formats: CatalogEntry[] = [
   roll("126", "Instamatic"),
   roll("620", "Roll film", "medium format"),
   roll("APS", "IX240", "advanced photo system", "240"),
-  ...sheetSizes.map((s) => roll(s + " in", "Sheet film", "large format", "LF", s.split("×").reverse().join("x"))),
-  ...metricSheets.map((s) => roll(s + " cm", "Sheet film", "large format", "LF")),
+  ...sheetSizes.map((s) => roll(s + " in", "Sheet film", "large format", "LF", s.replace("×", "x"), s.split("×").reverse().join("x"))),
+  ...metricSheets.map((s) => roll(s + " cm", "Sheet film", "large format", "LF", s.replace("×", "x"))),
   ...["116", "616", "118", "122", "130", "828", "Disc", "Minox 8×11", "Rapid", "70mm"]
     .map((name) => ({ name })),
   ...["Instax Mini", "Instax Square", "Instax Wide", "Polaroid i-Type", "Polaroid 600", "Polaroid SX-70",
@@ -174,17 +174,28 @@ const rank = (item: FormatChoice) => {
 formatChoices.sort((a, b) => rank(a) - rank(b));
 
 const preset = new Map(formatChoices.map((choice) => [choice.name, choice]));
+// "120 film" names one format. "Instant" and "large format" cover several, so
+// they are marked null and stay as typed.
+const formatLabels = new Map<string, CatalogEntry | null>();
+for (const format of formats) {
+  for (const alias of format.aliases ?? []) {
+    if (alias.endsWith(" frame")) continue;
+    const key = formatKey(alias);
+    formatLabels.set(key, formatLabels.has(key) && formatLabels.get(key) !== format ? null : format);
+  }
+}
 const exactSize = new Map<string, FormatChoice>();
 for (const choice of formatChoices) {
   for (const alias of choice.aliases ?? []) {
-    if (!exactSize.has(formatKey(alias))) exactSize.set(formatKey(alias), choice);
+    const key = formatKey(alias);
+    if (!formatLabels.has(key) && !exactSize.has(key)) exactSize.set(key, choice);
   }
 }
 
 export function formatSelection(text: string) {
   // Typing a format alone never assumes a gate. An explicitly selected pair
   // or a dimension like "6x7" carries both values, including on form submit.
-  const format = resolveFormat(text);
+  const format = resolveFormat(text) ?? formatLabels.get(formatKey(text));
   const choice = preset.get(text) ?? (!format ? exactSize.get(formatKey(text)) : undefined);
   return {
     filmFormat: choice?.filmFormat ?? format?.name ?? (text || null),

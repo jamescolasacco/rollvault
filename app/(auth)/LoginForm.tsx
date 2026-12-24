@@ -14,7 +14,7 @@ type Step = "credentials" | "emailVerification" | "mfa";
 type LoginProps = {
   initialIdentifier: string;
   notice: { message: string; error: string };
-  registration?: { password: string; retryAfterSeconds: number };
+  registration?: { password: string; retryAfterSeconds: number; onRestart: () => void };
 };
 
 export function LoginForm({ initialIdentifier, notice, registration }: LoginProps) {
@@ -113,7 +113,8 @@ export function LoginForm({ initialIdentifier, notice, registration }: LoginProp
         credentials ? (
           <>
             New to RollVault?{" "}
-            <Link href="/register" className="text-text underline underline-offset-4 transition-colors hover:text-accent">
+            {/* After a failed first login this form is already on /register. */}
+            <Link href="/register" onClick={registration?.onRestart} className="text-text underline underline-offset-4 transition-colors hover:text-accent">
               Create an account
             </Link>
           </>

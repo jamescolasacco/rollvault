@@ -345,18 +345,24 @@ export default function ProfileEditor({
       </Reveal>
 
       <Reveal delay={0.06}>
-        <AccountSecurityCard
-          user={{
-            email: user.email,
-            emailVerified: user.emailVerified,
-            totpEnabled: user.totpEnabled,
-          }}
-        />
+        <PinnedRollsManager initialRolls={rolls} />
       </Reveal>
+
+      <section id="account" aria-label="Account and security">
+        <Reveal delay={0.08}>
+          <AccountSecurityCard
+            user={{
+              email: user.email,
+              emailVerified: user.emailVerified,
+              totpEnabled: user.totpEnabled,
+            }}
+          />
+        </Reveal>
+      </section>
 
       {/* Capacity. The Pro plan is real but not open yet, so this states that
           plainly instead of offering a button that does nothing. */}
-      <Reveal delay={0.08}>
+      <Reveal delay={0.1}>
         <div className="space-y-4 rounded-xl border border-line bg-surface-raised p-4 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
@@ -403,10 +409,6 @@ export default function ProfileEditor({
             </p>
           </div>
         </div>
-      </Reveal>
-
-      <Reveal delay={0.1}>
-        <PinnedRollsManager initialRolls={rolls} />
       </Reveal>
 
       <Link href="/privacy" className="inline-flex min-h-11 items-center text-sm text-text-muted underline underline-offset-4 hover:text-text">

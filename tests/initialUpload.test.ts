@@ -99,6 +99,18 @@ test("early creation hands off existing requests once, keeping filename slots an
   assert.equal(requests.length, 5, "the editor owns the unsent sixth file");
 });
 
+test("the picker learns when early uploads stop short of the full selection", async t => {
+  const { requests } = browser(t);
+  let ready = 0;
+  let settled = 0;
+  startInitialUpload([...photos().slice(0, 2), new File([], "empty.jpg")], () => ready++, () => settled++);
+  await requests[0].finish();
+  assert.equal(settled, 0);
+  await requests[1].finish();
+  await setImmediate();
+  assert.deepEqual([ready, settled], [2, 1]);
+});
+
 test("clearing the picker stops workers and discards the batch once", async t => {
   const { requests, discarded } = browser(t);
   const selection = startInitialUpload(photos(), () => assert.fail("cancelled"));

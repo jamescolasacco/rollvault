@@ -2,7 +2,7 @@ import { vaultCaptures } from "@/lib/vaultCaptures";
 import { ROLL_METADATA_SELECT } from "@/lib/rollCardSelect";
 import { requireVaultSession } from "@/lib/vaultSession";
 import { prisma } from "@/lib/prisma";
-import { Film, FolderHeart, Plus, ExternalLink } from "lucide-react";
+import { Film, FolderHeart, Plus } from "lucide-react";
 import { ButtonLink } from "@/components/ui/Button";
 import { Reveal } from "@/components/ui/Reveal";
 import { EmptyState, SectionHeader } from "@/components/ui/primitives";
@@ -18,7 +18,6 @@ export default async function VaultPage() {
   const session = await requireVaultSession();
   const userId = session.user.id;
   const captures = await vaultCaptures(userId);
-  const username = session.user.name;
 
   // Counts come from the database rather than from reducing a fully-hydrated
   // list in JS, so the dashboard doesn't load every roll to render three
@@ -75,13 +74,7 @@ export default async function VaultPage() {
   return (
     <div className="space-y-9 sm:space-y-12">
       <Reveal>
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Your vault</h1>
-          <ButtonLink href={`/u/${username}`} target="_blank" rel="noopener" variant="secondary" size="sm">
-            View public profile
-            <ExternalLink className="h-3.5 w-3.5" />
-          </ButtonLink>
-        </div>
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Your vault</h1>
         <dl className="mt-6 grid grid-cols-3 divide-x divide-line rounded-xl border border-line bg-surface-raised py-4 sm:py-5">
           {stats.map((stat) => (
             <div key={stat.label} className="flex min-w-0 flex-col-reverse gap-2 px-2 text-center sm:px-6 sm:text-left">

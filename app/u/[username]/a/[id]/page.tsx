@@ -3,7 +3,7 @@ import { ROLL_CARD_SELECT } from "@/lib/rollCardSelect";
 import { PUBLIC_ROLL_FILTER } from "@/lib/rollPins";
 import { cache } from "react";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { missingPublicPage } from "@/lib/publicPath";
 import { prisma } from "@/lib/prisma";
 import { GalleryHeader } from "@/components/gallery/GalleryHeader";
 import { RollCard } from "@/components/gallery/RollCard";
@@ -69,7 +69,7 @@ export default async function PublicArchivePage({
   const { username, id } = await params;
   const archive = await getArchive(username, id);
 
-  if (!archive) notFound();
+  if (!archive) missingPublicPage(username, `/a/${encodeURIComponent(id)}`);
 
   const frameCount = archive.rolls.reduce(
     (total, roll) => total + roll._count.photos,

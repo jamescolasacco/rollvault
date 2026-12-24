@@ -17,13 +17,23 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   // Even a direct, previously copied link must stop working when disabled.
   const photo = await prisma.photo.findUnique({
     where: { id, roll: { downloadsSupported: true, allowDownloads: true } },
-    select: { originalKey: true, orderIndex: true, roll: { select: { title: true } } },
+    select: { originalKey: true, rollId: true, orderIndex: true, createdAt: true, roll: { select: { title: true } } },
   });
   if (!photo?.originalKey) return unavailable();
 
   const title = photo.roll.title.normalize("NFKD").replace(/[^a-zA-Z0-9]+/g, "-")
     .slice(0, 80).replace(/^-|-$/g, "") || "RollVault";
-  const frame = String(photo.orderIndex + 1).padStart(2, "0");
+  // Match the number shown in the viewer. Deleted frames leave gaps in orderIndex.
+  const earlier = await prisma.photo.count({
+    where: {
+      rollId: photo.rollId,
+      OR: [
+        { orderIndex: { lt: photo.orderIndex } },
+        { orderIndex: photo.orderIndex, createdAt: { lt: photo.createdAt } },
+      ],
+    },
+  });
+  const frame = String(earlier + 1).padStart(2, "0");
   let handle;
   try {
     handle = await open(originalPath(photo.originalKey), constants.O_RDONLY | constants.O_NOFOLLOW);

@@ -69,7 +69,11 @@ export default function RegisterPage() {
     return (
       <LoginForm
         initialIdentifier={registration.username}
-        registration={{ password, retryAfterSeconds: registration.retryAfterSeconds }}
+        registration={{
+          password,
+          retryAfterSeconds: registration.retryAfterSeconds,
+          onRestart: () => { setRegistration(undefined); setLoading(false); },
+        }}
         notice={registration.deliveryFailed
           ? { message: "", error: "Account created, but we couldn't send a code. Try resending shortly." }
           : { message: `Enter the 6-digit code sent to ${registration.email}. It expires in 15 minutes.`, error: "" }}

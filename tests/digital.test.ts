@@ -61,6 +61,15 @@ test("one picker sets compatible dimensions, but format-only and custom rolls st
   }
   assert.deepEqual(formatSelection("120"), { filmFormat: "120", frameSize: null });
   assert.deepEqual(formatSelection("My back"), { filmFormat: "My back", frameSize: null });
+  // A label for one format leaves the frame blank. A label shared by several stays as typed.
+  for (const [query, filmFormat] of [
+    ["120 film", "120"], ["220 film", "220"], ["35mm film", "35mm"], ["vest pocket", "127"],
+    ["large format", "large format"], ["LF", "LF"], ["Sheet film", "Sheet film"], ["Instant", "Instant"], ["Cine", "Cine"],
+    ["8x10", "8×10 in"], ["10x8", "8×10 in"], ["5x4", "4×5 in"],
+  ]) assert.deepEqual(formatSelection(query), { filmFormat, frameSize: null }, query);
+  for (const [query, sheet] of [["8x10", "8×10 in"], ["18x24", "18×24 cm"], ["24x30", "24×30 cm"]]) {
+    assert.ok(lookup(query).some((item) => item.name === sheet), query);
+  }
   assert.deepEqual(formatSelection(""), { filmFormat: null, frameSize: null });
 });
 

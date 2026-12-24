@@ -60,6 +60,8 @@ export async function POST(req: Request) {
             optimizedBuffer = await sharp(buffer)
                 .rotate()
                 .resize(400, 400, { fit: "cover" })
+                // JPEG has no transparency, and would fill it with black.
+                .flatten({ background: "#fff" })
                 .jpeg({ quality: 80, progressive: true })
                 .toBuffer();
         } catch {

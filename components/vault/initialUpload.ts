@@ -64,7 +64,11 @@ function send(item: UploadInput, signal: AbortSignal) {
 type Handoff = { batchId: string; items: UploadInput[] };
 const pending = new Map<string, Handoff & { timer: number }>();
 
-export function startInitialUpload(files: File[], onReady: (dateTaken: string | null) => void) {
+export function startInitialUpload(
+  files: File[],
+  onReady: (dateTaken: string | null) => void,
+  onSettled?: () => void,
+) {
   const batchId = uuid();
   const items = uploadInputs(files, 0, batchId);
   const controller = new AbortController();
@@ -88,7 +92,11 @@ export function startInitialUpload(files: File[], onReady: (dateTaken: string | 
       onReady(item.stage.dateTaken ?? null);
     }
   }
-  for (let i = 0; i < UPLOAD_CONCURRENCY; i++) void worker();
+  // Unsupported files and failed requests never become ready here. Say when
+  // early uploading has stopped so the count does not look stuck.
+  void Promise.all(Array.from({ length: UPLOAD_CONCURRENCY }, worker)).then(() => {
+    if (!controller.signal.aborted && !handedOff) onSettled?.();
+  });
 
   return {
     writeTo(form: FormData) {

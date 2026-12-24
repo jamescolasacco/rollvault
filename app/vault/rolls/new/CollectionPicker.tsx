@@ -5,15 +5,20 @@ import { Images, X } from "lucide-react";
 import { ALLOWED_IMAGE_MIME_TYPES, MAX_FILE_SIZE_BYTES } from "@/lib/uploadLimits";
 import { cn } from "@/lib/cn";
 
-export function CollectionPicker({ count, ready, digital, onChange, disabled }: {
+export function CollectionPicker({ count, ready, settled, digital, onChange, disabled }: {
   count: number;
   ready: number;
+  settled: boolean;
   digital: boolean;
   onChange: (files: File[]) => void;
   disabled: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
+
+  const progress = ready === count
+    ? "Ready"
+    : `${ready} of ${count} ready${settled ? ", the rest continue after you create it" : ""}`;
 
   function choose(picked: FileList | null) {
     if (!disabled && picked?.length) onChange(Array.from(picked));
@@ -40,9 +45,9 @@ export function CollectionPicker({ count, ready, digital, onChange, disabled }: 
           <span className="text-sm font-medium text-text" aria-live="polite">
             {count ? `${count} ${count === 1 ? "photo" : "photos"} selected` : digital ? "Choose photos" : "Choose scans (optional)"}
           </span>
-          <span className="max-w-full truncate text-xs text-text-muted">
+          <span className="max-w-full text-xs text-text-muted">
             {count
-              ? `${ready === count ? "Ready" : `${ready} of ${count} ready`} · Tap to replace`
+              ? `${progress} · Tap to replace`
               : `Or drop files here · ${MAX_FILE_SIZE_BYTES / 1024 / 1024} MB each`}
           </span>
         </button>
